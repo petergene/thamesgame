@@ -1,0 +1,19 @@
+import json, math
+from shapely.geometry import shape, box, mapping, Polygon, MultiPolygon
+from shapely.ops import unary_union
+import sys
+f=sys.argv[1]
+d=json.load(open(f))
+bb=box(-0.115,51.472,0.115,51.522)
+gs=[]
+for ft in d['features']:
+    g=shape(ft['geometry'])
+    if g.intersects(bb): gs.append(g.buffer(0))
+land=unary_union(gs).intersection(bb)
+water=bb.difference(land)
+# keep only big pieces
+parts=[p for p in (water.geoms if hasattr(water,'geoms') else [water]) if p.area>1e-7]
+print('parts',len(parts),[round(p.area*1e6,2) for p in parts][:20])
+n=sum(len(p.exterior.coords) for p in parts)
+print('verts',n)
+json.dump(mapping(MultiPolygon(parts)), open('dl/water_raw.json','w'))
