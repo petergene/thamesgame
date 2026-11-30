@@ -253,7 +253,41 @@ export function buildTowerBridge(W, scene, grid, mat) {
     barrierSides: [[W2(-(towerX + 9.5), 0), W2(-(half + 2), 0)], [W2(towerX + 9.5, 0), W2(half + 2, 0)]],
     center: [cx, cz], axis: [ax, az], along: [-az, ax], half, W2,
     angle: 0, phase: 'down', t: 0,
+    playerReq: false, aiReqs: new Set(), playerPassed: false, playerSideAtRaise: undefined, gateFrac: 0,
   };
+  // Road-traffic stop barriers outside the towers + riverward tower signal lamps
+  const gatePostGeo = (() => { const gg = new GB(); gg.box(0.45, 1.4, 0.45, 0, 0.7, 0, 0x2a2a2a); return gg.build(); })();
+  const gateArmGeo = (() => {
+    const ag = new GB();
+    for (let k = 0; k < 6; k++) ag.box(0.16, 1.0, 0.14, 0, 0.5 + k * 1.0, 0, k % 2 ? 0xe8e4d8 : 0xb8261c);
+    return ag.build();
+  })();
+  tb.roadGates = [];
+  for (const s of [-1, 1]) {
+    for (const lane of [-1, 1]) {
+      const gx = s * (inner + 21), gz = lane * 6.8;
+      const post = new THREE.Mesh(gatePostGeo, mat);
+      post.position.set(gx, deckY + 0.8, gz);
+      root.add(post);
+      const arm = new THREE.Mesh(gateArmGeo, mat);
+      arm.position.set(gx, deckY + 1.9, gz);
+      arm.castShadow = true;
+      root.add(arm);
+      tb.roadGates.push({ arm, lane });
+    }
+  }
+  const lampGeo = new THREE.SphereGeometry(0.9, 8, 8);
+  const lampMat = new THREE.MeshBasicMaterial({ color: 0x2e8a4a });
+  tb.signalLamps = [];
+  tb.signalMat = lampMat;
+  for (const s of [-1, 1]) {
+    for (const sideZ of [-11.3, 11.3]) {
+      const lm = new THREE.Mesh(lampGeo, lampMat);
+      lm.position.set(s * (towerX - 8), deckY + 8.5, sideZ);
+      root.add(lm);
+      tb.signalLamps.push(lm);
+    }
+  }
   // traffic on the bridge (vehicles)
   const vg = new GB(); vg.box(9, 3.8, 2.5, 0, 1.9, 0, 0x9a2a22); vg.box(8.6, 0.4, 2.6, 0, 2.3, 0, 0xd8d0c0);
   const bus = vg.build();

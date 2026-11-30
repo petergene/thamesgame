@@ -194,17 +194,24 @@ export class UI {
     $('xsec').innerHTML = h;
   }
   // ------------------------------------------------ Tower Bridge panel
-  towerBridge(phase) {
+  towerBridge(phase, forPlayer = true) {
     const S = this.S;
-    if (phase === 'stopping') {
+    if (forPlayer && (phase === 'stopping' || this.panelMode !== 'tower')) {
       this.panelMode = 'tower'; this.panelLock = null; $('panel').style.display = 'block';
       $('pTitle').textContent = 'Tower Bridge'; $('pSub').textContent = 'Bascule bridge · 1894 · Horace Jones & John Wolfe Barry';
       $('pFacts').textContent = 'Two leaves of about 1,100 tons each, counterweighted and worked by Armstrong hydraulic engines fed from steam-pumped accumulators. The steelwork is still the original chocolate brown. A vessel passing through hoists a black ball where it can be seen.';
-      $('msgs').innerHTML = ''; this.audio.bell(3);
+      $('msgs').innerHTML = ''; this.audio.bell(3, 1);
+    } else if (!forPlayer && phase === 'stopping' && S?.cap?.cam && S?.tb) {
+      const d = Math.hypot(S.tb.center[0] - S.cap.cam.x, S.tb.center[1] - S.cap.cam.z);
+      if (d < 1200) this.audio.bell(3, Math.pow(Math.max(0, 1 - d / 1200), 1.4) * 0.75);
     }
-    const msgs = { stopping: ['Bridge Master', 'Signal acknowledged. The warning bell rings, the traffic gates close and the policemen hold the road. Hoist your black ball.'],
-      raising: ['Bridge Master', 'Road clear. The engine room is raising the bascules.'], up: ['Bridge Master', 'Bascules fully raised: 200 ft clear width, about 140 ft headroom to the high walkways. Pass through, Captain.'],
-      lowering: ['Bridge Master', 'Lowering the bascules. Traffic will resume directly.'], down: ['Bridge Master', 'Bridge down and bolted. Good passage.'] };
+    const msgs = {
+      stopping: ['Bridge Master', forPlayer ? 'Signal acknowledged. The warning bell rings, the traffic gates close and the policemen hold the road. Hoist your black ball.' : 'Bridge lifting for river traffic. The warning bell rings and the road traffic gates close.'],
+      raising: ['Bridge Master', 'Road clear. The engine room is raising the bascules.'],
+      up: ['Bridge Master', forPlayer ? 'Bascules fully raised: 200 ft clear width, about 140 ft headroom to the high walkways. Pass through, Captain.' : 'Bascules fully raised for river traffic.'],
+      lowering: ['Bridge Master', 'Lowering the bascules. Traffic will resume directly.'],
+      down: ['Bridge Master', 'Bridge down and bolted. Good passage.'],
+    };
     const [who, txt] = msgs[phase];
     if (this.panelMode === 'tower') { const m = $('msgs'); const p = document.createElement('p'); p.innerHTML = `<b>${who}</b>${txt}`; m.appendChild(p); while (m.children.length > 3) m.removeChild(m.firstChild); }
     const steps = ['Signal the Bridge Master', 'Stop the road traffic', 'Raise the bascules', 'Pass through the bridge', 'Lower the bascules'];
@@ -558,7 +565,9 @@ export class UI {
   signal(sg) {
     if (!this.sigs) this.sigs = [];
     const el = document.createElement('div'); el.className = 'sig';
-    el.innerHTML = `<div class="dots">${'<span></span>'.repeat(sg.n)}</div><div class="m">${sg.n === 1 ? 'One short blast' : sg.n === 2 ? 'Two short blasts' : 'Three short blasts'}: “${sg.text}” · Art. 28</div>`;
+    const prefix = sg.kind === 'tower' ? 'Long blast for Tower Bridge' : sg.n === 1 ? 'One short blast' : sg.n === 2 ? 'Two short blasts' : 'Three short blasts';
+    const note = sg.kind === 'tower' ? `“${sg.text}”` : `“${sg.text}” · Art. 28`;
+    el.innerHTML = `<div class="dots">${'<span></span>'.repeat(sg.n)}</div><div class="m">${prefix}: ${note}</div>`;
     $('labels').appendChild(el);
     this.sigs.push({ ...sg, el, dots: [...el.querySelectorAll('.dots span')] });
   }

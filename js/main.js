@@ -287,7 +287,10 @@ async function boot() {
     for (const sg of cap.signals.splice(0)) {
       ui.signal(sg); sigFx.push(sg);
       const d = Math.hypot(sg.v.x - camera.position.x, sg.v.z - camera.position.z), gain = Math.pow(Math.max(0, 1 - d / 1600), 1.5) * 0.9;
-      if (gain > 0.03) for (let k = 0; k < sg.n; k++) audio.whistle(1.0, sg.v.pitch, gain, k * 1.9);
+      if (gain > 0.03) {
+        if (sg.kind === 'tower') audio.whistle(1.8, sg.v.pitch, gain, 0);
+        else for (let k = 0; k < sg.n; k++) audio.whistle(1.0, sg.v.pitch, gain, k * 1.9);
+      }
     }
     for (const ev of cap.events.splice(0)) if (ev.kind === 'collision') collisionToast(ev);
     const tide = sim.tide;
@@ -494,7 +497,15 @@ async function boot() {
       // interactions
       let prompt = null, cb = null;
       const tbd = Math.hypot(p.x - tb.center[0], p.z - tb.center[1]);
-      if (tbd < 650 && sim.towerBridgeNeed(p) && tb.phase === 'down') { prompt = `Signal the Bridge Master: Tower Bridge must lift (headroom ${Math.round((tb.deckY - tide) / 0.3048)} ft, your masts ${Math.round(p.air / 0.3048)} ft)`; cb = () => { audio.whistle(1.2); setTimeout(() => audio.whistle(1.2), 1500); sim.hailTowerBridge(); }; }
+      if (tbd < 650 && sim.towerBridgeNeed(p)) {
+        if (tb.phase === 'down') {
+          prompt = `Signal the Bridge Master: Tower Bridge must lift (headroom ${Math.round((tb.deckY - tide) / 0.3048)} ft, your masts ${Math.round(p.air / 0.3048)} ft)`;
+          cb = () => { audio.whistle(1.2); setTimeout(() => audio.whistle(1.2), 1500); sim.hailTowerBridge(); };
+        } else if (!tb.playerReq) {
+          prompt = 'Tower Bridge is lifting for river traffic — press E to hoist your black ball and pass through';
+          cb = () => { audio.whistle(1.2); sim.hailTowerBridge(); };
+        }
+      }
       const ln = sim.lockNear(p);
       if (!prompt && ln && ln.L.phase === 'idle' && ln.side !== 'chamber' && ln.d < 420) { prompt = `Hail the dockmaster at ${ln.L.name}`; cb = () => sim.hailLock(ln.L, ln.side); }
       if (!prompt && ln && ln.L.phase !== 'idle' && ui.panelLock !== ln.L) { prompt = `Show the ${ln.L.name} panel`; cb = () => ui.openLock(ln.L); }

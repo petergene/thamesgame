@@ -883,6 +883,97 @@ export function makeSailingBarge(set = false, L = 26, B = 6.2) {
   return g.build();
 }
 
+export function makeSailingBargeRigged(mat, L = 25.5, B = 6) {
+  const group = new THREE.Group();
+  const g = new GB(), D = 1.4, T = 1.8;
+  const hq = loftHull(g, {
+    L, B, T, D, side: 0x2a2620, deck: 0x5a4a38, under: 0x2a2620, boot: 0x1c1a16, stripe: 0xa8905e, stripeH: 0.32,
+    isBarge: true, bargeRake: 0.08, sheerBow: 0.45, sheerStern: 0.28, bulwark: 0.35, nx: 14,
+  });
+  g.box(L * 0.52, 0.55, B * 0.54, 0.06 * L, D + 0.28, 0, 0x3a3226); // hatch tarpaulin
+  g.box(L * 0.5, 0.12, B * 0.5, 0.06 * L, D + 0.6, 0, 0x4c4032);
+  for (const s of [-1, 1]) g.add(new THREE.CylinderGeometry(2.2, 2.2, 0.2, 10), 0x2a2620, [0.12 * L, -0.3, s * (B / 2 + 0.12)], [Math.PI / 2, 0, 0], [0.6, 1, 1]); // leeboards
+  const mx = 0.14 * L, mh = 21, my = hq.yDeck(mx);
+  // Tabernacle cheeks & aft mast crutch on deck
+  for (const s of [-1, 1]) g.box(0.55, 1.15, 0.14, mx, my + 0.58, s * 0.36, 0x3a2e22);
+  g.box(0.25, 1.6, 1.1, -0.34 * L, hq.yDeck(-0.34 * L) + 1.25, 0, 0x3a2e22);
+  g.box(2.5, 1.1, 2.4, -0.38 * L, hq.yDeck(-0.38 * L) + 0.55, 0, 0x5a4030);
+  ensign(g, -L * 0.48, hq.yDeck(-L * 0.48) + 0.2, 0, 1.7);
+  const hull = new THREE.Mesh(g.build(), mat);
+  hull.castShadow = true; hull.receiveShadow = true;
+  group.add(hull);
+
+  // Pivoted mainmast rig at tabernacle
+  const mainRig = new THREE.Group();
+  mainRig.position.set(mx, my + 0.5, 0);
+  group.add(mainRig);
+
+  const mg = new GB();
+  mg.cyl(0.2, 0.28, mh, 0, mh / 2, 0, MAST, 6);
+  for (const s of [-1, 1]) mg.spar([0, 14.5, 0], [-1.0, 0.2, s * B * 0.4], 0.03, RIG, 3);
+  const mastMesh = new THREE.Mesh(mg.build(), mat);
+  mastMesh.castShadow = true;
+  mainRig.add(mastMesh);
+
+  const bowDx = L * 0.47 - mx, bowDy = hq.yDeck(L * 0.47) + 0.8 - (my + 0.5);
+  const sgSet = new GB();
+  sgSet.spar([0, 1.5, 0], [-15, 18, 0], 0.15, MAST);
+  sgSet.spar([-15, 18, 0], [-11, 2.2, 0], 0.028, RIG, 3);
+  sgSet.spar([0, 16, 0], [bowDx, bowDy, 0], 0.035, RIG, 3);
+  sgSet.tri([[0, 2, 0], [0, 16, 0], [-15, 17.6, 0], [-11, 2.2, 0]], SAIL);
+  sgSet.tri([[0, 16.4, 0], [0, 21, 0], [-7, 17.3, 0]], SAIL2);
+  sgSet.tri([[0.2, 1.8, 0], [0.2, 14, 0], [bowDx, bowDy, 0]], SAIL);
+  const sailsSet = new THREE.Mesh(sgSet.build(), mat);
+  sailsSet.castShadow = true;
+  mainRig.add(sailsSet);
+
+  const sgBrail = new GB();
+  sgBrail.spar([0, 1.2, 0], [-0.9, 17.4, 0], 0.15, MAST);
+  sgBrail.add(new THREE.CylinderGeometry(0.48, 0.36, 14, 6), SAIL, [-0.45, 8.8, 0], [0, 0, 0.04]);
+  const sailsBrailed = new THREE.Mesh(sgBrail.build(), mat);
+  sailsBrailed.castShadow = true;
+  sailsBrailed.visible = false;
+  mainRig.add(sailsBrailed);
+
+  // Pivoted mizzen rig at stern
+  const mizRig = new THREE.Group();
+  const mzx = -0.45 * L, mzy = hq.yDeck(mzx);
+  mizRig.position.set(mzx, mzy + 0.3, 0);
+  group.add(mizRig);
+
+  const mzg = new GB();
+  mzg.cyl(0.1, 0.13, 8, 0, 4, 0, MAST, 5);
+  const mizMast = new THREE.Mesh(mzg.build(), mat);
+  mizMast.castShadow = true;
+  mizRig.add(mizMast);
+
+  const mzsSet = new GB();
+  mzsSet.tri([[0, 0.8, 0], [0, 7.3, 0], [-0.05 * L - 3, 1.0, 0]], SAIL);
+  const mizzenSet = new THREE.Mesh(mzsSet.build(), mat);
+  mizzenSet.castShadow = true;
+  mizRig.add(mizzenSet);
+
+  const mzsBrail = new GB();
+  mzsBrail.add(new THREE.CylinderGeometry(0.22, 0.18, 6.2, 5), SAIL, [-0.15, 3.8, 0]);
+  const mizzenBrailed = new THREE.Mesh(mzsBrail.build(), mat);
+  mizzenBrailed.visible = false;
+  mizRig.add(mizzenBrailed);
+
+  return { group, mainRig, mizRig, sailsSet, sailsBrailed, mizzenSet, mizzenBrailed };
+}
+
+export function setBargeMastLower(rig, frac) {
+  const f = clamp(frac, 0, 1);
+  const brailed = f >= 0.22;
+  rig.sailsSet.visible = !brailed;
+  rig.sailsBrailed.visible = brailed;
+  rig.mizzenSet.visible = !brailed;
+  rig.mizzenBrailed.visible = brailed;
+  const tilt = sstep(0.18, 1.0, f);
+  rig.mainRig.rotation.z = 1.44 * tilt;
+  rig.mizRig.rotation.z = -1.35 * tilt;
+}
+
 export function makeLighter(covered = false, L = 25, B = 6.5) {
   const g = new GB(), D = 1.3, T = 1.8;
   loftHull(g, {

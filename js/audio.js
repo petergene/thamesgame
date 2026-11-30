@@ -105,11 +105,11 @@ export class Audio {
     s.connect(hp); hp.connect(ng); ng.connect(g); s.start(t); s.stop(t + dur);
     bp.connect(g); g.connect(this.master);
   }
-  bell(n = 3) {
-    if (!this.ctx || !this.on) return; const c = this.ctx;
+  bell(n = 3, gain = 1) {
+    if (!this.ctx || !this.on || gain <= 0.01) return; const c = this.ctx;
     for (let k = 0; k < n; k++) { const t = c.currentTime + k * 0.55; const o = c.createOscillator(), o2 = c.createOscillator(), g = c.createGain();
       o.frequency.value = 880; o2.frequency.value = 2310; o.connect(g); o2.connect(g); g.connect(this.master);
-      g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(0.12, t + 0.01); g.gain.exponentialRampToValueAtTime(0.001, t + 1.4); o.start(t); o2.start(t); o.stop(t + 1.5); o2.stop(t + 1.5); }
+      g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(0.12 * gain, t + 0.01); g.gain.exponentialRampToValueAtTime(0.001, t + 1.4); o.start(t); o2.start(t); o.stop(t + 1.5); o2.stop(t + 1.5); }
   }
   thud(v = 1) {
     if (!this.ctx || !this.on) return; const c = this.ctx, t = c.currentTime; const o = c.createOscillator(), g = c.createGain();

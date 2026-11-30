@@ -500,33 +500,92 @@ export class Sim {
 
   // ---------------------------------------------------------- Tower Bridge
   towerBridgeNeed(p) { return p.air > (this.tb.deckY - this.tide) - 0.3; }
+  tbAlong(x, z) { return (x - this.tb.center[0]) * this.tb.along[0] + (z - this.tb.center[1]) * this.tb.along[1]; }
+  requestTowerBridge(v) {
+    const tb = this.tb;
+    tb.aiReqs.add(v);
+    v.tbSideAtReq = Math.sign(this.tbAlong(v.x, v.z)) || 1;
+    v.tbReqT = this.st;
+    if (v.ball) v.ball.visible = true;
+    if (tb.phase === 'down') {
+      tb.phase = 'stopping'; tb.t = 0; tb.requestT = this.st;
+      this.ui.towerBridge('stopping', false);
+    } else if (tb.phase === 'lowering') {
+      tb.phase = 'raising'; tb.t = 0;
+      this.ui.towerBridge('raising', false);
+    }
+  }
   hailTowerBridge() {
-    const tb = this.tb; if (tb.phase !== 'down') return;
-    tb.phase = 'stopping'; tb.t = 0; tb.requestT = this.st; this.player.ball.visible = true;
-    this.ui.towerBridge('stopping');
+    const tb = this.tb, p = this.player;
+    tb.playerReq = true; tb.playerPassed = false;
+    if (p) { tb.playerSideAtRaise = Math.sign(this.tbAlong(p.x, p.z)) || 1; p.ball.visible = true; }
+    if (tb.phase === 'down') {
+      tb.phase = 'stopping'; tb.t = 0; tb.requestT = this.st;
+      this.ui.towerBridge('stopping', true);
+    } else if (tb.phase === 'lowering') {
+      tb.phase = 'raising'; tb.t = 0;
+      this.ui.towerBridge('raising', true);
+    } else {
+      this.ui.towerBridge(tb.phase, true);
+    }
   }
   updateTowerBridge(sdt) {
     const tb = this.tb, p = this.player; const k = sdt;
     tb.t += k;
     const ex = tb.half + 70, zone = tb.inner + 22;
+
+    for (const v of [...tb.aiReqs]) {
+      const vs = this.tbAlong(v.x, v.z);
+      const passed = v.tbSideAtReq !== undefined && Math.sign(vs) !== v.tbSideAtReq && Math.abs(vs) > v.L / 2 + 40;
+      const abandoned = v.mode === 'gone' || v.mode === 'collision' || v.mode === 'stopped' || Math.abs(vs) > 750 || (this.st - (v.tbReqT || 0)) > 220;
+      if (passed || abandoned) {
+        tb.aiReqs.delete(v);
+        if (v.ball) v.ball.visible = false;
+        if (passed && v.tbState) v.tbState = null;
+      }
+    }
+
+    let playerHolding = false;
+    if (p) {
+      const ps = this.tbAlong(p.x, p.z);
+      if (tb.phase === 'up' && (tb.playerReq || (this.towerBridgeNeed(p) && Math.abs(ps) < 200))) {
+        if (tb.playerSideAtRaise === undefined) tb.playerSideAtRaise = Math.sign(ps) || 1;
+        if (Math.sign(ps) !== tb.playerSideAtRaise && Math.abs(ps) > p.L / 2 + 30) {
+          tb.playerPassed = true; tb.playerReq = false; tb.playerSideAtRaise = undefined;
+          this.liftCount++; this.ui.logLift();
+        }
+      }
+      playerHolding = this.towerBridgeNeed(p) && Math.abs(ps) < 150 && Math.hypot(p.x - tb.center[0], p.z - tb.center[1]) < 180;
+    }
+
     if (tb.phase === 'stopping') {
-      const clear = tb.vehicles.every(v => Math.abs(v.s) > zone - 2 || (Math.sign(v.s) !== Math.sign(v.v * v.lane) && false));
-      if (tb.t > 4 && tb.vehicles.every(v => Math.abs(v.s) > zone)) { tb.phase = 'raising'; tb.t = 0; this.ui.towerBridge('raising'); }
+      if (tb.t > 4 && tb.vehicles.every(v => Math.abs(v.s) > zone)) { tb.phase = 'raising'; tb.t = 0; this.ui.towerBridge('raising', tb.playerReq); }
     } else if (tb.phase === 'raising') {
       tb.angle = Math.min(1.5, tb.angle + k * 1.5 / 13);
-      if (tb.angle >= 1.5) { tb.phase = 'up'; tb.t = 0; tb.passed = false; this.ui.towerBridge('up'); }
+      if (tb.angle >= 1.5) { tb.phase = 'up'; tb.t = 0; this.ui.towerBridge('up', tb.playerReq); }
     } else if (tb.phase === 'up') {
-      if (p) {
-        const s = (p.x - tb.center[0]) * tb.along[0] + (p.z - tb.center[1]) * tb.along[1];
-        if (tb.sideAtRaise === undefined) tb.sideAtRaise = Math.sign(s);
-        if (Math.sign(s) !== tb.sideAtRaise && Math.abs(s) > p.L / 2 + 30) tb.passed = true;
+      if ((tb.aiReqs.size === 0 && !tb.playerReq && !playerHolding && tb.t > 3) || tb.t > 240) {
+        if (tb.t > 240) {
+          for (const v of tb.aiReqs) { if (v.ball) v.ball.visible = false; v.tbState = null; }
+          tb.aiReqs.clear(); tb.playerReq = false;
+        }
+        tb.phase = 'lowering'; tb.t = 0; tb.playerSideAtRaise = undefined;
+        this.ui.towerBridge('lowering', tb.playerPassed || tb.playerReq);
       }
-      if ((tb.passed && tb.t > 3) || tb.t > 240) { tb.phase = 'lowering'; tb.t = 0; tb.sideAtRaise = undefined; this.ui.towerBridge('lowering'); if (tb.passed) { this.liftCount++; this.ui.logLift(); } }
     } else if (tb.phase === 'lowering') {
       tb.angle = Math.max(0, tb.angle - k * 1.5 / 13);
-      if (tb.angle <= 0) { tb.phase = 'down'; this.ui.towerBridge('down'); if (p) p.ball.visible = false; }
+      if (tb.angle <= 0) {
+        tb.phase = 'down';
+        this.ui.towerBridge('down', tb.playerPassed);
+        tb.playerPassed = false;
+        if (p && !tb.playerReq) p.ball.visible = false;
+      }
     }
     for (const L of tb.leaves) L.pivot.rotation.z = -L.s * tb.angle;
+    const targetGate = tb.phase === 'down' ? 0 : 1;
+    tb.gateFrac = clamp((tb.gateFrac || 0) + clamp(targetGate - (tb.gateFrac || 0), -k * 1.4, k * 1.4), 0, 1);
+    if (tb.roadGates) for (const rg of tb.roadGates) rg.arm.rotation.x = -rg.lane * 1.52 * tb.gateFrac;
+    if (tb.signalMat) tb.signalMat.color.setHex(tb.phase === 'down' ? 0x2e8a4a : 0xc82c22);
     // vehicles
     for (const v of tb.vehicles) {
       const dir = v.lane; // lane +1 moves +X, -1 moves -X

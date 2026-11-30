@@ -15,7 +15,7 @@
 //   Art. 27/29  special circumstances; the ordinary practice of seamen
 //   Art. 28  one short blast: "I am directing my course to starboard"; two: "to port"; three: "my engines are going full speed astern"
 import * as THREE from 'three';
-import { makeByType, makeFerryRigged, makeTowlineMesh, updateTowlineMesh } from './ships.js';
+import { makeByType, makeFerryRigged, makeSailingBargeRigged, setBargeMastLower, makeTowlineMesh, updateTowlineMesh } from './ships.js';
 import { tideRate } from './sim.js';
 import { ADDED_MASS, LIGHTER_DISP, particularsFor } from './particulars.js';
 
@@ -153,8 +153,9 @@ export class Captains {
   // ------------------------------------------------------------ places
   places() {
     const S = this.S, W = S.W, o = {};
-    const sLB = S.cls[S.nearestCl(...S.lb.center)] + 220, sTB = S.cls[S.nearestCl(...S.tb.center)] + 260;
-    this.sLB = sLB; this.sTB = sTB; this.sSea = this.len - 260;
+    const tbIdx = S.nearestCl(...S.tb.center);
+    const sLB = S.cls[S.nearestCl(...S.lb.center)] + 220, sTB = S.cls[tbIdx] + 260;
+    this.sLB = sLB; this.sTB = sTB; this.sTBCenter = S.cls[tbIdx]; this.sSea = this.len - 260;
     this.locks = S.locks.map(L => { const p = this.proj(L.B[0], L.B[1], -1, o); return { kind: 'lock', name: L.name, s: p.s, side: Math.sign(p.d), L, width: L.width }; });
     const LM = W.landmarks, at = (name, key, side, s = null) => { const p = s === null ? this.proj(LM[key][0], LM[key][1], -1, o) : null; return { kind: 'wharf', name, s: s === null ? p.s : s, side }; };
     this.wharves = [
@@ -164,6 +165,7 @@ export class Captains {
       at('Tate & Lyle, Thames Refinery', 'tate_lyle', -1), at('Royal Arsenal Pier', 'arsenal', 1),
     ];
     this.colliery = this.wharves.filter(w => /Power|Gasworks/.test(w.name));
+    this.upperPoolWharves = this.wharves.filter(w => w.s < this.sTBCenter - 100);
     // Woolwich free ferry: two berths at each floating pier, one for each boat
     if (S.woolwichPiers && S.woolwichPiers.berths) {
       this.piers = S.woolwichPiers.berths;
@@ -180,6 +182,7 @@ export class Captains {
   destFor(v) {
     const ok = p => p.s >= (v.type === 'steamer' ? this.sTB : this.sLB) - 1;
     if (v.type === 'steamer') {
+      if (v.sub === 'coaster' && this.upperPoolWharves?.length && Math.random() < 0.35) return pick(this.upperPoolWharves);
       const locks = this.locks.filter(l => ok(l) && l.width >= (v.sub === 'collier' ? 18 : 13));
       return v.sub === 'collier' && Math.random() < 0.55 ? pick(this.colliery) : pick(locks);
     }
@@ -207,10 +210,15 @@ export class Captains {
     const dirn = Math.sign(s1 - s0) || 1, span = Math.abs(s1 - s0), n = Math.max(3, Math.ceil(span / STEP) + 1);
     const ss = new Float32Array(n), dd = new Float32Array(n);
     const q = v.sail ? 0.3 : 0.42, b0 = Math.min(350, span * 0.35), b1 = Math.min(420, span * 0.4);
+    const crossesTB = this.sTBCenter !== undefined && (s0 - this.sTBCenter) * (s1 - this.sTBCenter) < 0;
     for (let i = 0; i < n; i++) {
       const s = s0 + (s1 - s0) * i / (n - 1); ss[i] = s;
       const [lo, hi] = this.chan(v.cls, s), inset = v.B / 2 + 5, mid = (lo + hi) / 2, half = (hi - lo) / 2;
       let d = clamp(mid + dirn * q * half, lo + inset, Math.max(lo + inset, hi - inset));       // Art. 25
+      if (crossesTB) {
+        const wTB = 1 - sstep(70, 320, Math.abs(s - this.sTBCenter));
+        if (wTB > 0) d += (clamp(dirn * 9, -18, 18) - d) * wTB;
+      }
       const a = sstep(0, b0, Math.abs(s - s0)), b = sstep(0, b1, Math.abs(s1 - s));
       d = d0 + (d - d0) * a; d = d1 + (d - d1) * b; dd[i] = fixedD === null ? d : fixedD;
     }
@@ -219,7 +227,11 @@ export class Captains {
     const o = {};
     for (let i = 0; i < n; i++) { this.world(ss[i], dd[i], o); R.x[i] = o.x; R.z[i] = o.z; }
     this.finishRoute(R, (i) => {
-      const [lo, hi] = this.chan(v.cls, ss[i]), ins = v.B / 2 + 3;
+      let [lo, hi] = this.chan(v.cls, ss[i]), ins = v.B / 2 + 3;
+      if (this.sTBCenter !== undefined && Math.abs(ss[i] - this.sTBCenter) < 150) {
+        const archHalf = 28 - v.B / 2;
+        lo = Math.max(lo, -archHalf); hi = Math.min(hi, archHalf);
+      }
       return dirn > 0 ? [lo + ins - dd[i], hi - ins - dd[i]] : [dd[i] - (hi - ins), dd[i] - (lo + ins)];
     });
     return R;
@@ -268,18 +280,27 @@ export class Captains {
   // ------------------------------------------------------------ vessels
   make(type, sub, k) {
     const sp = particularsFor(sub, { ai: true });
-    let mesh, ferryRig = null;
+    let mesh, ferryRig = null, bargeRig = null, ball = null;
     if (type === 'ferry') {
       ferryRig = makeFerryRigged(this.mat, sp.L, sp.B);
       mesh = ferryRig.group;
+    } else if (type === 'barge') {
+      bargeRig = makeSailingBargeRigged(this.mat, sp.L, sp.B);
+      mesh = bargeRig.group;
     } else {
       mesh = new THREE.Mesh(makeByType(sp.geo, k % 3, { L: sp.L, B: sp.B }), this.mat);
       mesh.castShadow = true;
+      if (type === 'steamer') {
+        ball = new THREE.Mesh(new THREE.SphereGeometry(0.85, 8, 6), new THREE.MeshStandardMaterial({ color: 0x080808, roughness: 0.6 }));
+        ball.position.set(0.2 * sp.L, sp.air - 2.0, 0);
+        ball.visible = false;
+        mesh.add(ball);
+      }
     }
     const lights = makeAiNavLights(sub, sp); mesh.add(lights);
     this.scene.add(mesh);
     const nm = NAMES[sub][k % NAMES[sub].length];
-    const v = { id: 'v' + this.list.length, type, sub, ...sp, name: nm, mesh, lights, ferryRig, paddleAngle: 0, dwellTotal: 0, pierInfo: null, x: 0, z: 0, h: 0, v: 0, dx: 0, dz: 0, yr: 0,
+    const v = { id: 'v' + this.list.length, type, sub, ...sp, name: nm, mesh, lights, ball, ferryRig, bargeRig, mastLower: 0, tbState: null, paddleAngle: 0, dwellTotal: 0, pierInfo: null, x: 0, z: 0, h: 0, v: 0, dx: 0, dz: 0, yr: 0,
       R: null, ri: 0, u: 0, dc: 0, da: 0, cmd: { dT: 0, f: 1, kind: 'plan' }, encs: new Map(), mode: 'underway', pc: { i: -1, s: 0, d: 0, ang: 0, w: 300 },
       tows: [], trail: [], track: null, odo: 0, vf: type === "ferry" ? 1 : rnd(0.84, 1), tack: Math.random() < 0.5 ? 1 : -1, tacking: false, tackT: 0,
       nextDecide: Math.random() * DECIDE, dwell: 0, resumeT: 35, act: null, lastSig: -99, lastSigRt: -99, tr: { tick: -2, plan: new Float32Array(4 * (K + 1)), cur: new Float32Array(4 * (K + 1)) } };
@@ -355,8 +376,14 @@ export class Captains {
     for (let i = 0; i < 6; i++) this.make('tow', 'tow', i);
     for (let i = 0; i < 4; i++) { this.make('steamer', 'coaster', i); this.make('steamer', 'collier', i); }
     for (let i = 0; i < 2; i++) this.make('ferry', 'ferry', i);
+    let seededCoaster = false;
     for (const v of this.list) {
       if (v.type === 'ferry') { this.ferryBerth(v, this.list.indexOf(v) % 2 === 0 ? 'n' : 's', rnd(5, 60)); continue; }
+      if (!seededCoaster && v.sub === 'coaster' && this.upperPoolWharves?.length) {
+        seededCoaster = true;
+        this.voyage(v, 'in', this.upperPoolWharves[0], 0.88);
+        continue;
+      }
       for (let tries = 0; tries < 12; tries++) { this.voyage(v, 'fresh'); if (!this.crowded(v)) break; }
     }
   }
@@ -367,12 +394,13 @@ export class Captains {
   }
   // plan a new voyage. mode: 'fresh' (somewhere along it, at the start of the day), 'depart' (from where she lies),
   // 'in' (coming up from sea or the Estuary), 'out' (a steamer coming out of a dock, bound for sea)
-  voyage(v, mode) {
+  voyage(v, mode, forceTo = null, forceFrac = null) {
     let from, to;
     const sea = { kind: 'sea', name: v.type === 'barge' ? 'the Estuary' : 'sea' };
     const steamerLocks = () => this.locks.filter(l => l.s >= this.sTB && l.width >= (v.sub === 'collier' ? 18 : 13));
     if (v.type === 'steamer') {
-      if (mode === 'in' || (mode === 'fresh' && Math.random() < 0.5)) { from = sea; to = this.destFor(v); }
+      if (forceTo) { from = sea; to = forceTo; }
+      else if (mode === 'in' || (mode === 'fresh' && Math.random() < 0.5)) { from = sea; to = this.destFor(v); }
       else { from = pick(steamerLocks()); to = sea; }
     } else {
       from = mode === 'depart' ? v.dest : mode === 'in' ? sea : (v.type === 'barge' && Math.random() < 0.15 ? sea : this.destFor(v));
@@ -387,11 +415,12 @@ export class Captains {
     v.from = from; v.dest = to;
     v.R = this.riverRoute(v, s0, d0, s1, d1, to.kind !== 'sea');
     v.ri = 0; v.u = 0; v.dc = 0; v.cmd = { dT: 0, f: 1, kind: 'plan' }; v.mode = 'underway'; v.windDir = 0; v.dom = null;
+    v.tbState = null; v.mastLower = 0; if (v.ball) v.ball.visible = false;
     for (const e of [...v.encs.values()]) this.endEnc(v, e.o);
-    const fresh = mode === 'fresh', u0 = fresh ? v.R.len * rnd(0.04, 0.85) : 0;
+    const fresh = mode === 'fresh', u0 = forceFrac !== null ? v.R.len * forceFrac : (fresh ? v.R.len * rnd(0.04, 0.85) : 0);
     const o = this.rp(v.R, u0, { i: 0 });
     if (mode !== 'depart') { v.x = o.x; v.z = o.z; v.h = Math.atan2(o.tz, o.tx); }
-    v.v = fresh ? v.vmax * v.vf * 0.8 : mode === 'depart' ? 0 : v.vmax * 0.6;
+    v.v = fresh || forceFrac !== null ? v.vmax * v.vf * 0.8 : mode === 'depart' ? 0 : v.vmax * 0.6;
     v.ri = o.i; this.progress(v); this.proj(v.x, v.z, -1, v.pc);
     if (mode !== 'depart') { v.trail.length = 0; if (v.tows.length) this.initTows(v); }
   }
@@ -513,9 +542,18 @@ export class Captains {
     let hd = Math.atan2(tz - v.z, tx - v.x);
     // allow for the tidal stream: head up so that her track over the ground runs to the target
     if (Math.abs(v.v) > 0.5) { const c = this.curAt(v.pc, CUR), cp = -c[0] * Math.sin(hd) + c[1] * Math.cos(hd); hd -= Math.asin(clamp(cp / Math.abs(v.v), -0.8, 0.8)); }
-    // sailing barges turn to windward on alternate tacks
+    // sailing barges turn to windward on alternate tacks (except shooting Tower Bridge with lowered gear)
+    const tbS = this.sTBCenter;
+    const crossesTB = tbS !== undefined && (R.s[0] - tbS) * (R.s[R.n - 1] - tbS) < 0;
+    const sDiffTB = tbS !== undefined ? (v.pc.s - tbS) * (R.dirn || 1) : 1e9;
+    const distTB = tbS !== undefined ? Math.abs(v.pc.s - tbS) : 1e9;
+    if (v.type === 'barge' && v.bargeRig) {
+      const wantLower = (crossesTB && sDiffTB > -250 && sDiffTB < 120) || distTB < 140;
+      v.mastLower = clamp((v.mastLower || 0) + (wantLower ? 1 : -1) * 0.14 * dt, 0, 1);
+      v.air = 23 - 18.5 * v.mastLower;
+    }
     v.tacking = false;
-    if (v.sail && rem > 160) {
+    if (v.sail && rem > 160 && distTB > 260 && (v.mastLower || 0) < 0.05) {
       const ta = Math.atan2(o.tz, o.tx);
       if (Math.abs(wrap(ta - WIND_FROM)) < 0.9) {
         v.tacking = true;
@@ -531,7 +569,29 @@ export class Captains {
     // speed
     let vc = cmd.f >= 0 ? this.vPlan(v, v.u) * cmd.f : cmd.f * v.vmax * 0.6;
     if (v.windDir) vc = Math.min(vc, v.vmax * 0.15);
-    if (v.sail) vc = Math.max(0, Math.min(vc, v.vmax * this.sailK(v.h)) * (rem < 160 ? 1 : 1));
+    if (v.sail) {
+      vc = Math.max(0, Math.min(vc, v.vmax * this.sailK(v.h)));
+      if ((v.mastLower || 0) > 0.05 && cmd.f > 0) vc = Math.max(vc, 1.35 * cmd.f);
+    }
+    if (v.type === 'steamer' && this.S.towerBridgeNeed(v)) {
+      if (crossesTB && sDiffTB > -450 && sDiffTB < 40) {
+        if (sDiffTB < -20 && !v.tbState) {
+          this.S.requestTowerBridge(v);
+          v.tbState = 'requested';
+          this.signalTower(v);
+        }
+        if (sDiffTB < 25 && this.S.tb.angle < 1.36) {
+          const gap = Math.max(0, -sDiffTB - 75);
+          const maxV = gap < 5 ? 0 : Math.sqrt(2 * v.acc * 0.4 * gap);
+          vc = Math.min(vc, maxV);
+          v.wdT = 0;
+        } else if (this.S.tb.angle >= 1.36 && v.tbState === 'requested') {
+          v.tbState = 'passing';
+        }
+      } else if (v.tbState && sDiffTB >= 70) {
+        v.tbState = null;
+      }
+    }
     const a = (Math.sign(vc - v.v) !== Math.sign(v.v) && Math.abs(v.v) > 0.05) ? (v.brakeAcc || v.acc * 1.25) : v.acc;
     v.v += clamp(vc - v.v, -a * dt, a * dt);
     this.move(v, dt, true);
@@ -1009,6 +1069,11 @@ export class Captains {
     v.lastSig = S.st; v.lastSigRt = S.rt;
     this.signals.push({ v, n, t0: S.rt, text: SIGNALS[n] });
   }
+  signalTower(v) {
+    const S = this.S;
+    v.lastSig = S.st; v.lastSigRt = S.rt;
+    this.signals.push({ v, n: 1, kind: 'tower', t0: S.rt, text: 'Requesting Tower Bridge lift' });
+  }
   // the Woolwich ferry leaves the pier, and any vessel her berth, only when the river is clear (Art. 29), or after waiting four minutes
   readyCheck(v) {
     const S = this.S; v.nextDecide = S.st + DECIDE; this.stats.decisions++;
@@ -1171,6 +1236,7 @@ export class Captains {
       const bob = Math.sin(rt * 1.1 + v.L) * 0.05;
       v.mesh.position.set(v.x, tide + bob, v.z); v.mesh.rotation.set(0, -v.h, 0);
       if (v.ferryRig) this.syncFerry(v);
+      if (v.bargeRig) setBargeMastLower(v.bargeRig, v.mastLower || 0);
       if (v.tows.length) this.placeTows(v, tide);
     }
   }
@@ -1301,6 +1367,14 @@ export class Captains {
       return { cls, text: `${rule} · ${what}: ${e.role === 'stand' ? 'standing on' : idle ? 'holding on, passing clear' : act}` };
     }
     if (c.resumed && S.st - c.resumed < 8) return { cls: '', text: 'Clear: resuming her course' };
+    if (v.type === 'steamer' && v.tbState) {
+      if (S.tb.angle < 1.36) return { cls: 'stand', text: 'Signalled Tower Bridge · waiting for bascules to lift' };
+      return { cls: '', text: 'Passing through Tower Bridge (black ball hoisted)' };
+    }
+    if (v.type === 'barge' && (v.mastLower || 0) > 0.05) {
+      const sDiff = v.R ? (v.pc.s - this.sTBCenter) * (v.R.dirn || 1) : 0;
+      return { cls: '', text: sDiff < 30 ? 'Lowering mast and sprit for Tower Bridge' : 'Hoisting mast and sprit' };
+    }
     if (v.tacking) return { cls: '', text: `Turning to windward, ${v.tack > 0 ? 'starboard' : 'port'} tack` };
     if (v.windDir) return { cls: '', text: 'Winding: turning round in the river' };
     if (v.steam && v.type !== 'ferry') return { cls: 'dim', text: 'Starboard side of the fairway · Art. 25' };
