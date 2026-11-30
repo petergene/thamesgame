@@ -1,0 +1,6 @@
+shapely
+triangle
+mapbox-earcut
+numpy
+matplotlib
+playwright

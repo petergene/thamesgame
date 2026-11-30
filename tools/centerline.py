@@ -1,6 +1,12 @@
 import json, math
+from pathlib import Path
 from shapely.geometry import shape, LineString, Point
-w=shape(json.load(open('dl/water_raw.json')))
+
+TOOLS_DIR = Path(__file__).resolve().parent
+DL_DIR = TOOLS_DIR / 'dl'
+
+with open(DL_DIR / 'water_raw.json') as fh:
+    w=shape(json.load(fh))
 main=max(w.geoms,key=lambda p:p.area)
 LAT0=51.5; LON0=0.0
 KX=111320*math.cos(math.radians(LAT0)); KZ=110540
@@ -47,4 +53,5 @@ for it in range(4):
 out=[(round(x,1),round(z,1),round(wd,1)) for (x,z),wd in zip(samp,widths)]
 print(len(out)); print(out[:5], out[-3:])
 print('min width',min(o[2] for o in out[2:-2]),'max',max(o[2] for o in out))
-json.dump(out,open('dl/centerline.json','w'))
+with open(DL_DIR / 'centerline.json', 'w') as fh:
+    json.dump(out, fh)

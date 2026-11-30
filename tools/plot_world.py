@@ -1,8 +1,16 @@
 import json, matplotlib, sys, math
+from pathlib import Path
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from matplotlib.patches import Polygon as MP
-W=json.load(open('site/world.json'))
+
+TOOLS_DIR = Path(__file__).resolve().parent
+DL_DIR = TOOLS_DIR / 'dl'
+ROOT_DIR = TOOLS_DIR.parent
+WORLD_JSON = ROOT_DIR / 'world.json'
+
+with open(WORLD_JSON) as fh:
+    W=json.load(fh)
 view=[float(v) for v in sys.argv[1:5]]
 fig,ax=plt.subplots(figsize=(16,11),dpi=80); ax.set_facecolor('#d8cfbf')
 def tris(m,c):
@@ -31,4 +39,4 @@ for c in W['cranes']:
 for L in W['locks']:
     for g in (L['g1'],L['g2']): ax.plot(g[0],-g[1],'r*')
 ax.set_xlim(x0,x1); ax.set_ylim(-z1,-z0); ax.set_aspect('equal')
-plt.savefig('dl/world_view.png',bbox_inches='tight')
+plt.savefig(str(DL_DIR / 'world_view.png'), bbox_inches='tight')

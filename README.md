@@ -71,7 +71,42 @@ Every river craft is navigated under the *Regulations for Preventing Collisions 
 | `js/world.js`, `js/landmarks.js`, `js/ships.js` | Building the scene, landmarks and vessels |
 | `js/tracks.js`, `js/particles.js`, `js/audio.js` | Plotted tracks, smoke and spray, sound |
 | `js/three.module.min.js`, `js/BufferGeometryUtils.js` | three.js r169 (MIT licence) |
-| `tools/` | Python scripts that generated `world.json` (shapely, triangle, mapbox_earcut), plus a headless screenshot harness |
+| `tools/` | Python scripts that generated `world.json` (see `tools/requirements.txt`), plus a headless screenshot harness |
+
+## Tools
+
+Install the Python dependencies into a virtual environment:
+
+```sh
+python3 -m venv .venv
+.venv/bin/pip install -r tools/requirements.txt
+```
+
+### Rebuilding `world.json`
+
+The world-generation pipeline runs in four stages (scripts resolve paths relative to `tools/` and can be run from any directory):
+
+1. `python3 tools/river.py <london.geojson>` — extracts the Thames water polygon to `tools/dl/water_raw.json`
+2. `python3 tools/centerline.py` — computes the fairway centreline to `tools/dl/centerline.json`
+3. `python3 tools/build_geom.py` — combines the river outline with `tools/world_def.py` into `tools/dl/geom.pkl`
+4. `python3 tools/build_world.py` — triangulates meshes, places buildings and moored vessels, and writes `world.json`
+
+Because `tools/dl/water_raw.json` and `tools/dl/centerline.json` are already included, edits to `tools/world_def.py` or `tools/build_world.py` only need steps 3 and 4.
+
+### Headless screenshots (`tools/shot.py`)
+
+With the local server running (`python3 -m http.server 8000`), run Playwright steps passed as JSON:
+
+```sh
+python3 tools/shot.py '[["gone","#loading"],["wait",1000],["shot","shot.png"]]'
+```
+
+Supported environment variables:
+
+- `PORT` — local server port (default `8000`)
+- `URL` — full page URL override (default `http://127.0.0.1:<PORT>/index.html`)
+- `CHROME_PATH` — path to Chrome/Chromium executable (auto-detects Google Chrome on macOS/Linux, or falls back to Playwright's bundled Chromium)
+- `MOBILE` — set to any non-empty value for a mobile touch viewport (`390×844`)
 
 ## Sources and credits
 

@@ -1,5 +1,11 @@
 import json, math, pickle, random, sys
-sys.path.insert(0, 'tools')
+from pathlib import Path
+
+TOOLS_DIR = Path(__file__).resolve().parent
+DL_DIR = TOOLS_DIR / 'dl'
+ROOT_DIR = TOOLS_DIR.parent
+WORLD_JSON = ROOT_DIR / 'world.json'
+sys.path.insert(0, str(TOOLS_DIR))
 from world_def import *
 from shapely.geometry import Polygon, MultiPolygon, LineString, Point, box as sbox
 from shapely.ops import unary_union
@@ -7,11 +13,13 @@ from shapely.strtree import STRtree
 import triangle, mapbox_earcut as earcut, numpy as np
 
 random.seed(1938)
-G = pickle.load(open('dl/geom.pkl', 'rb'))
+with open(DL_DIR / 'geom.pkl', 'rb') as fh:
+    G = pickle.load(fh)
 RIVER, RIVER_FULL, WATER = G['RIVER'], G['RIVER_FULL'], G['WATER']
 dockpolys, lockout = G['dockpolys'], G['lockout']
 pass_polys, stub_polys = G['pass_polys'], G['stub_polys']
-CL = json.load(open('dl/centerline.json'))
+with open(DL_DIR / 'centerline.json') as fh:
+    CL = json.load(fh)
 R1 = lambda v: round(v, 1)
 
 def segrect(a, b, w):
@@ -473,6 +481,6 @@ out['ships'] = ships
 out['rafts'] = rafts
 out['obstacles'] = [[[R1(x), R1(z)] for x, z in list(fp.exterior.coords)[:-1]] for fp, s in zip(shipfps, ships)]  # placeholder (unused)
 del out['obstacles']
-json.dump(out, open('site/world.json', 'w'), separators=(',', ':'))
-import os
-print('world.json KB', os.path.getsize('site/world.json')//1024)
+with open(WORLD_JSON, 'w') as fh:
+    json.dump(out, fh, separators=(',', ':'))
+print('world.json KB', WORLD_JSON.stat().st_size // 1024)

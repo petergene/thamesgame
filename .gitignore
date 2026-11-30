@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+tools/dl/geom.pkl
+*.pkl
+.DS_Store
+.venv/
+tools/dl/*.png
+/*.png
