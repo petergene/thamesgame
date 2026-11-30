@@ -1,6 +1,12 @@
 import json
+from pathlib import Path
 from shapely.geometry import shape, LineString
-w=shape(json.load(open('dl/water_raw.json')))
+
+TOOLS_DIR = Path(__file__).resolve().parent
+DL_DIR = TOOLS_DIR / 'dl'
+
+with open(DL_DIR / 'water_raw.json') as fh:
+    w=shape(json.load(fh))
 main=max(w.geoms,key=lambda p:p.area)
 def vline(lon):
     l=LineString([(lon,51.47),(lon,51.53)]); i=main.intersection(l)

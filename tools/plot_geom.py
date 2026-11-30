@@ -1,9 +1,14 @@
 import pickle, matplotlib, sys, math
+from pathlib import Path
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
-sys.path.insert(0,'tools')
+
+TOOLS_DIR = Path(__file__).resolve().parent
+DL_DIR = TOOLS_DIR / 'dl'
+sys.path.insert(0, str(TOOLS_DIR))
 from world_def import *
-G=pickle.load(open('dl/geom.pkl','rb'))
+with open(DL_DIR / 'geom.pkl', 'rb') as fh:
+    G=pickle.load(fh)
 def fillp(ax,p,c,a=1,ec=None):
     gs=p.geoms if hasattr(p,'geoms') else [p]
     for g in gs:
@@ -28,4 +33,4 @@ ax.set_aspect('equal')
 if views[which]: x0,x1,z0,z1=views[which]; ax.set_xlim(x0,x1); ax.set_ylim(-z1,-z0)
 else: ax.set_xlim(-7000,8000); ax.set_ylim(-2600,2000)
 ax.grid(True,lw=0.3)
-plt.savefig('dl/geom_%s.png'%which,bbox_inches='tight')
+plt.savefig(str(DL_DIR / f'geom_{which}.png'), bbox_inches='tight')

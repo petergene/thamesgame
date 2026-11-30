@@ -1,11 +1,16 @@
 import json, math, sys
-sys.path.insert(0,'tools')
+from pathlib import Path
+
+TOOLS_DIR = Path(__file__).resolve().parent
+DL_DIR = TOOLS_DIR / 'dl'
+sys.path.insert(0, str(TOOLS_DIR))
 from world_def import *
 from shapely.geometry import shape, Polygon, MultiPolygon, LineString, Point, box as sbox
 from shapely.ops import unary_union
 from shapely import affinity
 
-w=shape(json.load(open('dl/water_raw.json')))
+with open(DL_DIR / 'water_raw.json') as fh:
+    w=shape(json.load(fh))
 main=max(w.geoms,key=lambda p:p.area)
 def to_xz_poly(p):
     return Polygon([P(c[1],c[0]) for c in p.exterior.coords],[[P(c[1],c[0]) for c in r.coords] for r in p.interiors])
@@ -86,4 +91,5 @@ for gi,g in enumerate(getattr(WATER,'geoms',[WATER])):
 print('water parts',len(WATER.geoms) if hasattr(WATER,'geoms') else 1, [round(g.area) for g in getattr(WATER,'geoms',[WATER])][:12])
 print('water type',WATER.geom_type)
 import pickle
-pickle.dump(dict(RIVER=RIVER,RIVER_FULL=RIVER_FULL,WATER=WATER,dockpolys=dockpolys,pass_polys=pass_polys,lock_polys=lock_polys,lockout=lockout,stub_polys=stub_polys),open('dl/geom.pkl','wb'))
+with open(DL_DIR / 'geom.pkl', 'wb') as fh:
+    pickle.dump(dict(RIVER=RIVER,RIVER_FULL=RIVER_FULL,WATER=WATER,dockpolys=dockpolys,pass_polys=pass_polys,lock_polys=lock_polys,lockout=lockout,stub_polys=stub_polys), fh)

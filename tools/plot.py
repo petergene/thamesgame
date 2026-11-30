@@ -1,8 +1,14 @@
 import json, matplotlib
+from pathlib import Path
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from shapely.geometry import shape, Point
-w=shape(json.load(open('dl/water_raw.json')))
+
+TOOLS_DIR = Path(__file__).resolve().parent
+DL_DIR = TOOLS_DIR / 'dl'
+
+with open(DL_DIR / 'water_raw.json') as fh:
+    w=shape(json.load(fh))
 fig,ax=plt.subplots(figsize=(24,7),dpi=90)
 for p in w.geoms:
     x,y=p.exterior.xy; ax.fill(x,y,color='#7aa6c2')
@@ -11,4 +17,4 @@ for k,(x,y) in marks.items():
     ax.plot(x,y,'r.'); ax.text(x,y,k,fontsize=8)
 ax.set_aspect(1/0.6225); ax.grid(True,lw=0.3)
 ax.set_xticks([i/100 for i in range(-11,12)])
-plt.savefig('dl/water.png',bbox_inches='tight')
+plt.savefig(str(DL_DIR / 'water.png'), bbox_inches='tight')
