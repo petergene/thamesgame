@@ -2,10 +2,10 @@
 import * as THREE from 'three';
 import { GB, makeByType } from './ships.js';
 import { QUAY, DOCK_LEVEL, segRect } from './world.js';
+import { MOVE_SCALE, particularsFor, stepVesselPhysics, stoppingDist as calcStoppingDist } from './particulars.js';
 
 export const FT = 0.3048;
 export const TIME_SCALE = 20;
-const MOVE_SCALE = 3.0;
 const HW = 0.15, LW = -6.45, LW0 = 6 * 3600 + 40 * 60, CYCLE = 44700, FLOOD = 18900, EBB = CYCLE - FLOOD;
 
 export function tideAt(t) {
@@ -215,6 +215,17 @@ export class Sim {
     const r = this.grid.regionAt(x, z);
     if (r === 1) return this.tide; if (r === 2) return DOCK_LEVEL; if (r >= 10) return this.locks[r - 10].level; return null;
   }
+  waterDepthAt(x, z) {
+    const r = this.grid.regionAt(x, z);
+    if (r === 1) return this.tide - this.grid.bedAt(x, z);
+    if (r === 2) return DOCK_LEVEL - (-9.0);
+    if (r >= 10) { const L = this.locks[r - 10]; return L.level - L.sill; }
+    return null;
+  }
+  stoppingDist(p = this.player) {
+    if (!p || !p.P) return 0;
+    return calcStoppingDist(p, p.P, this.waterDepthAt(p.x, p.z));
+  }
   currentAt(x, z, hint) {
     if (this.grid.regionAt(x, z) !== 1) return [0, 0];
     const i = this.nearestCl(x, z, hint); const p = this.cl[i];
@@ -231,20 +242,22 @@ export class Sim {
   // ---------------------------------------------------------- player
   spawnPlayer(type, spawn) {
     const V = this.W.vessels[type];
+    const P = particularsFor(type, V);
     const geoType = type === 'tug' ? 'tug' : type === 'coaster' ? 'collier' : 'liner';
-    const geo = makeByType(geoType, type === 'liner' ? 1 : type === 'tug' ? 0 : 2, { L: V.L, B: V.B });
+    const geo = makeByType(geoType, type === 'liner' ? 1 : type === 'tug' ? 0 : 2, { L: P.L, B: P.B });
     const mesh = new THREE.Group();
     const hull = new THREE.Mesh(geo, this.mats.ship); hull.castShadow = true; hull.receiveShadow = true; mesh.add(hull);
     const ball = new THREE.Mesh(new THREE.SphereGeometry(0.9, 10, 8), new THREE.MeshStandardMaterial({ color: 0x080808, roughness: 0.6 }));
-    ball.position.set(V.L * (type === 'tug' ? 0.26 : 0.2), V.air - 3, 0); ball.visible = false; mesh.add(ball);
+    ball.position.set(P.L * (type === 'tug' ? 0.26 : 0.2), P.air - 3, 0); ball.visible = false; mesh.add(ball);
     const lights = new THREE.Group();
-    for (const [c, z] of [[0xff3020, -V.B / 2], [0x20ff60, V.B / 2]]) { const s = new THREE.Mesh(new THREE.SphereGeometry(0.35, 6, 6), new THREE.MeshBasicMaterial({ color: c })); s.position.set(-0.05 * V.L, V.air * 0.35, z); lights.add(s); }
-    const mh = new THREE.Mesh(new THREE.SphereGeometry(0.4, 6, 6), new THREE.MeshBasicMaterial({ color: 0xfff2d0 })); mh.position.set(V.L * 0.2, V.air - 1, 0); lights.add(mh);
+    for (const [c, z] of [[0xff3020, -P.B / 2], [0x20ff60, P.B / 2]]) { const s = new THREE.Mesh(new THREE.SphereGeometry(0.35, 6, 6), new THREE.MeshBasicMaterial({ color: c })); s.position.set(-0.05 * P.L, P.air * 0.35, z); lights.add(s); }
+    const mh = new THREE.Mesh(new THREE.SphereGeometry(0.4, 6, 6), new THREE.MeshBasicMaterial({ color: 0xfff2d0 })); mh.position.set(P.L * 0.2, P.air - 1, 0); lights.add(mh);
     lights.visible = false; mesh.add(lights);
     this.scene.add(mesh);
-    this.player = { type, V, L: V.L, B: V.B, T: V.T, air: V.air, vmax: V.kn * 0.5144 * MOVE_SCALE,
-      acc: type === 'tug' ? 2.6 : type === 'coaster' ? 1.4 : 0.9, turn: type === 'tug' ? 0.42 : type === 'coaster' ? 0.2 : 0.11,
-      x: spawn.x, z: spawn.z, h: spawn.h, speed: 0, telegraph: 0, rudder: 0, dx: 0, dz: 0, yr: 0, y: this.tide, mesh, ball, lights, hint: -1, bumpT: 0, region: 1,
+    this.player = { type, V, P, L: P.L, B: P.B, T: P.T, air: P.air, vmax: P.vmax,
+      mass: P.mass, turn: P.turnRate,
+      x: spawn.x, z: spawn.z, h: spawn.h, speed: 0, telegraph: 0, eng: 0, rudder: 0, yawRate: 0,
+      dx: 0, dz: 0, yr: 0, y: this.tide, mesh, ball, lights, hint: -1, bumpT: 0, region: 1,
       lockId: null, dockId: null };
     this.player.y = this.waterLevelAt(spawn.x, spawn.z) ?? this.tide;
   }
@@ -289,15 +302,12 @@ export class Sim {
   // vessel physics run in simulation time (dt already multiplied by the hasten factor)
   updatePlayer(dt) {
     const p = this.player; if (!p) return;
-    const orders = [-0.6, -0.4, -0.2, 0, 0.25, 0.55, 1.0];
-    const tgt = orders[p.telegraph + 3] * p.vmax;
-    const a = p.acc * (Math.sign(tgt - p.speed) !== Math.sign(p.speed) ? 1.3 : 1);
-    p.speed += clamp(tgt - p.speed, -a * dt, a * dt);
-    const frac = Math.abs(p.speed) / p.vmax;
-    const omega = p.rudder * p.turn * (0.3 + 0.9 * Math.min(1, frac)) * (p.speed < -0.1 ? -0.6 : 1);
+    const depth = this.waterDepthAt(p.x, p.z);
+    stepVesselPhysics(p, p.P, dt, depth);
+    const frac = Math.min(1, Math.abs(p.speed) / p.vmax);
     const cur = this.currentAt(p.x, p.z, p.hint);
     // dx, dz, yr: sideways way and swing left by a collision (see captains.js); they die away in the water
-    const nh = p.h + (omega + (p.yr || 0)) * dt;
+    const nh = p.h + (p.yawRate + (p.yr || 0)) * dt;
     const nx = p.x + (Math.cos(nh) * p.speed + cur[0] + (p.dx || 0)) * dt, nz = p.z + (Math.sin(nh) * p.speed + cur[1] + (p.dz || 0)) * dt;
     if (p.dx || p.dz || p.yr) { const k = Math.exp(-dt / (6 + p.L / 25)); p.dx *= k; p.dz *= k; p.yr *= Math.exp(-dt / 3); }
     const hit = this.poseBlocked(nx, nz, nh);
@@ -305,7 +315,7 @@ export class Sim {
     else {
       // try turning in place, then nothing
       const hit2 = this.poseBlocked(p.x, p.z, nh);
-      if (!hit2) p.h = nh;
+      if (!hit2) p.h = nh; else p.yawRate = 0;
       const before = Math.abs(p.speed);
       p.speed *= -0.25; p.dx = 0; p.dz = 0; p.yr = 0;
       if (before > 1.2 && p.bumpT <= 0) { p.bumpT = 1.6; this.ui.bump(hit, before / p.vmax); }
