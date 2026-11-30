@@ -174,4 +174,5 @@ VESSELS = {
  'tug':   dict(name="Steam tug  Kestrel",   L=30, B=7.5, T=3.4, air=8.2,  kn=11, desc="A Thames ship-handling tug. Small enough for every lock, and low enough to pass under Tower Bridge except near high water."),
  'coaster': dict(name="Steam coaster  Mary Ellis", L=68, B=10.8, T=4.6, air=24, kn=10, desc="A collier-coaster of 1,200 tons with tall masts, so Tower Bridge must lift for her. She is too long for St Katharine's 180-ft lock."),
  'liner': dict(name="Cargo liner  Tasman Pride", L=152, B=19.2, T=8.8, air=40, kn=12, desc="A 9,000-ton refrigerated liner of the Australia and New Zealand trade. Only the great entrances can take her, and on many she must wait for the tide."),
+ 'mtb':   dict(name="Motor Torpedo Boat  MTB 102", L=20.7, B=4.6, T=1.5, air=5.5, kn=40, desc="A 68-ft Vosper motor torpedo boat of 3,000 hp. Capable of 40 knots, she passes beneath Tower Bridge at any tide and fits every lock including Victoria Dock West."),
 }

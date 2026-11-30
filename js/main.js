@@ -289,6 +289,8 @@ async function boot() {
     const p = sim.player;
 
     // camera
+    const wantNear = p && cam.mode === 2 && p.type === 'mtb' ? 0.35 : 1.5;
+    if (camera.near !== wantNear) { camera.near = wantNear; camera.updateProjectionMatrix(); }
     if (p) {
       const dh = ((p.h - cam.h + Math.PI * 3) % (Math.PI * 2)) - Math.PI; cam.h += dh * Math.min(1, dt * 1.4);
       const tx = p.x, tz = p.z, ty = p.y + (cam.mode === 2 ? p.air * 0.45 : p.air * 0.35);
@@ -296,11 +298,17 @@ async function boot() {
       if (Math.hypot(cam.tx - tx, cam.tz - tz) > 400) { cam.tx = tx; cam.tz = tz; cam.ty = ty; }
       const ang = cam.h + cam.yaw;
       if (cam.mode === 2) {
-        const bc = { tug: [0.25, 7.2, 0], coaster: [-0.25, 11.6, 0.46], liner: [0.04, 19.8, 0.47] }[p.type];
+        const bc = { tug: [0.25, 7.2, 0], coaster: [-0.25, 11.6, 0.46], liner: [0.04, 19.8, 0.47], mtb: [-0.01, 3.05, 0] }[p.type];
         const wing = bc[2] * p.B;
-        const bx = p.x + Math.cos(p.h) * p.L * bc[0] - Math.sin(p.h) * wing, bz = p.z + Math.sin(p.h) * p.L * bc[0] + Math.cos(p.h) * wing;
-        camera.position.set(bx, p.y + bc[1], bz);
-        const la = p.h + cam.yaw; tmpV.set(bx + Math.cos(la) * 100, camera.position.y - Math.tan(-cam.pitch + 0.08) * 100 - 6, bz + Math.sin(la) * 100); camera.lookAt(tmpV);
+        if (p.type === 'mtb') {
+          p.mesh.updateMatrixWorld();
+          p.mesh.localToWorld(tmpV.set(p.L * bc[0], bc[1], wing));
+          camera.position.copy(tmpV);
+        } else {
+          const bx = p.x + Math.cos(p.h) * p.L * bc[0] - Math.sin(p.h) * wing, bz = p.z + Math.sin(p.h) * p.L * bc[0] + Math.cos(p.h) * wing;
+          camera.position.set(bx, p.y + bc[1], bz);
+        }
+        const la = p.h + cam.yaw; tmpV.set(camera.position.x + Math.cos(la) * 100, camera.position.y - Math.tan(-cam.pitch + 0.08) * 100 - 6, camera.position.z + Math.sin(la) * 100); camera.lookAt(tmpV);
       } else {
         const d = cam.mode === 1 ? cam.dist * 2.4 : cam.dist;
         const pitch = cam.mode === 1 ? Math.max(cam.pitch, 0.6) : cam.pitch;
@@ -362,21 +370,28 @@ async function boot() {
         const tgtFrac = telOrders[p.telegraph + 3] ?? 0;
         const stoke = Math.max(frac, tgtFrac);
         const smokeRate = 1.1 + stoke * 6.5 + (Math.abs(tgtFrac - frac) > 0.15 ? 2.4 : 0);
-        if (Math.random() < dt * smokeRate) {
+        if (p.type !== 'mtb' && Math.random() < dt * smokeRate) {
           const k = p.type === 'tug' ? -0.06 : p.type === 'coaster' ? -0.38 : -0.12;
           const sc = (p.type === 'liner' ? 1.4 : 0.9) * (0.72 + 0.45 * stoke);
           parts.smoke(p.x + Math.cos(p.h) * p.L * k, p.y + p.air * (p.type === 'liner' ? 0.62 : 0.55), p.z + Math.sin(p.h) * p.L * k,
             sc, 0.36 + 0.54 * stoke, Math.cos(p.h) * p.speed * 0.12, 0.5 + stoke * 1.2, Math.sin(p.h) * p.speed * 0.12);
         }
         const ch = Math.cos(p.h), sh = Math.sin(p.h);
-        if (frac > 0.08 && Math.random() < dt * (18 + 28 * frac)) {
+        const sprayRate = p.type === 'mtb' ? 32 + 58 * frac : 18 + 28 * frac;
+        if (frac > 0.08 && Math.random() < dt * sprayRate) {
           if (p.speed > 0.25) {
             for (const s of [-1, 1]) {
               const bx = p.x + ch * p.L * 0.43 - sh * s * p.B * 0.36, bz = p.z + sh * p.L * 0.43 + ch * s * p.B * 0.36;
               const outX = -sh * s * (1.2 + frac * 1.8) - ch * p.speed * 0.15, outZ = ch * s * (1.2 + frac * 1.8) - sh * p.speed * 0.15;
               parts.foam(bx, p.y, bz, 1.8 + frac * 3.4, 3.8, 0.45 + 0.2 * frac, outX * 0.6, outZ * 0.6);
-              if (frac > 0.25 && Math.random() < 0.55) {
-                parts.spray(bx + ch * p.L * 0.03, p.y + 0.3, bz + sh * p.L * 0.03, outX, 0.9 + frac * 1.7, outZ, 1.1 + frac * 1.5, 0.95, 0.55 * frac);
+              if (frac > 0.25 && Math.random() < (p.type === 'mtb' ? 0.85 : 0.55)) {
+                parts.spray(bx + ch * p.L * 0.03, p.y + 0.3, bz + sh * p.L * 0.03, outX, 0.9 + frac * (p.type === 'mtb' ? 2.4 : 1.7), outZ, 1.1 + frac * 1.5, 0.95, (p.type === 'mtb' ? 0.72 : 0.55) * frac);
+              }
+              if (p.type === 'mtb' && frac > 0.18) {
+                const cx = p.x + ch * p.L * 0.15 - sh * s * p.B * 0.44, cz = p.z + sh * p.L * 0.15 + ch * s * p.B * 0.44;
+                const cOutX = -sh * s * (1.8 + frac * 2.8) - ch * p.speed * 0.12, cOutZ = ch * s * (1.8 + frac * 2.8) - sh * p.speed * 0.12;
+                parts.spray(cx, p.y + 0.25, cz, cOutX, 1.3 + frac * 2.5, cOutZ, 1.0 + frac * 1.4, 0.9, 0.65 * frac);
+                parts.foam(cx, p.y, cz, 1.4 + frac * 2.6, 3.2, 0.42 + 0.2 * frac, cOutX * 0.45, cOutZ * 0.45);
               }
             }
           }
@@ -385,6 +400,15 @@ async function boot() {
         } else if (p.telegraph < 0 && Math.random() < dt * 16) {
           const sx = p.x - ch * p.L * 0.48, sz = p.z - sh * p.L * 0.48;
           parts.foam(sx, p.y, sz, p.B * 0.42, 4.5, 0.48, ch * 1.5, sh * 1.5);
+        }
+        if (p.type === 'mtb' && p.speed > 2.5 && Math.random() < dt * (24 + 72 * frac)) {
+          const rx = p.x - ch * p.L * 0.51 + (Math.random() - 0.5) * 0.7;
+          const rz = p.z - sh * p.L * 0.51 + (Math.random() - 0.5) * 0.7;
+          parts.spray(rx, p.y + 0.25, rz,
+            -ch * (4 + frac * 9) + (Math.random() - 0.5) * 1.4,
+            2.2 + frac * 4.4,
+            -sh * (4 + frac * 9) + (Math.random() - 0.5) * 1.4,
+            1.2 + frac * 1.4, 0.85 + frac * 0.45, 0.45 + 0.35 * frac);
         }
       }
       // Dynamic Kelvin V-wakes & stern wash for player and nearby moving AI craft
@@ -430,7 +454,7 @@ async function boot() {
         courses.update(cl, (x, z) => sim.waterLevelAt(x, z));
       }
       audio.sluiceLevel(sluiceNear);
-      if (p) audio.engine(Math.abs(p.speed) / p.vmax);
+      if (p) audio.engine(Math.abs(p.speed) / p.vmax, p.type);
       ambT -= dt; if (ambT < 0) { ambT = 6 + Math.random() * 14; Math.random() < 0.55 ? audio.gull() : audio.distantHorn(); }
     }
 

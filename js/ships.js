@@ -445,6 +445,23 @@ function ensign(g, x, y, z = 0, len = 2.6) {
   g.box(fw * 0.1, fh * 0.48, 0.065, fx - fw * 0.21, fy + fh * 0.24, z, 0xe8e4d8);
 }
 
+function whiteEnsign(g, x, y, z = 0, len = 1.6) {
+  // Raked ensign staff + Royal Navy White Ensign
+  g.spar([x, y, z], [x - len * 0.35, y + len * 1.55, z], 0.04, MAST, 4);
+  const fx = x - len * 0.32, fy = y + len * 1.25;
+  const fw = len * 0.85, fh = len * 0.5;
+  g.box(fw, fh, 0.036, fx - fw * 0.5, fy, z, 0xf2efe6);
+  // Full red St George's Cross
+  g.box(fw, fh * 0.18, 0.046, fx - fw * 0.5, fy, z, 0xb8221e);
+  g.box(fw * 0.12, fh, 0.046, fx - fw * 0.5, fy, z, 0xb8221e);
+  // Upper-hoist Union canton
+  g.box(fw * 0.44, fh * 0.5, 0.056, fx - fw * 0.22, fy + fh * 0.25, z, 0x1a3468);
+  g.box(fw * 0.44, fh * 0.14, 0.064, fx - fw * 0.22, fy + fh * 0.25, z, 0xf2efe6);
+  g.box(fw * 0.11, fh * 0.5, 0.064, fx - fw * 0.22, fy + fh * 0.25, z, 0xf2efe6);
+  g.box(fw * 0.44, fh * 0.08, 0.072, fx - fw * 0.22, fy + fh * 0.25, z, 0xb8221e);
+  g.box(fw * 0.06, fh * 0.5, 0.072, fx - fw * 0.22, fy + fh * 0.25, z, 0xb8221e);
+}
+
 // ---------------------------------------------------------------- vessel builders
 export function makeLiner(L = 150, B = 19.2, F = FUNNELS[0], hullC = HULLBLACK) {
   const g = new GB(), D = 8.2, T = 8.8;
@@ -707,7 +724,150 @@ export function makeFerry(L = 50, B = 11) { // Woolwich paddle ferry
   return g.build();
 }
 
-export function makeByType(t, variant = 0, dims) {
+export function makeMTB(L = 20.7, B = 4.6) {
+  const g = new GB();
+  const NAVGREY = 0x7a848c, NAVDARK = 0x4b5358, COAMING = 0x68727a, ANTIFOUL = 0x5a2520, BOOTTOP = 0x1e2226;
+  const pos = [], nrm = [], col = [];
+  const cTmp = new THREE.Color();
+  const flatTri = (a, b, c, hex) => {
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+    const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+    const len = Math.hypot(nx, ny, nz);
+    if (len < 1e-7) return;
+    nx /= len; ny /= len; nz /= len;
+    cTmp.setHex(hex);
+    pos.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
+    nrm.push(nx, ny, nz, nx, ny, nz, nx, ny, nz);
+    col.push(cTmp.r, cTmp.g, cTmp.b, cTmp.r, cTmp.g, cTmp.b, cTmp.r, cTmp.g, cTmp.b);
+  };
+  const flatQuad = (a, b, c, d, hex) => { flatTri(a, b, c, hex); flatTri(a, c, d, hex); };
+  const mirP = p => [p[0], p[1], -p[2]];
+  const lerp3 = (a, b, f) => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
+
+  const yKeelAt = t => {
+    if (t < 0.45) { const u = (0.45 - t) / 0.45; return -0.92 + 0.24 * u * u; }
+    const u = (t - 0.45) / 0.55;
+    return -0.92 + 1.17 * Math.pow(u, 1.9);
+  };
+  const yChineAt = t => -0.08 + 0.22 * Math.sin(Math.min(1, t / 0.65) * Math.PI * 0.5) + 0.78 * Math.pow(Math.max(0, (t - 0.35) / 0.65), 1.6);
+  const yDeckAt = t => 1.22 + 0.10 * clamp(t / 0.45, 0, 1) + 0.63 * Math.pow(Math.max(0, (t - 0.4) / 0.6), 1.5);
+  const bDeckAt = t => {
+    if (t <= 0.45) { const u = 1 - t / 0.45; return (B / 2) * (1 - 0.22 * u * u); }
+    const u = (t - 0.45) / 0.55;
+    return Math.max(0.025, (B / 2) * (1 - Math.pow(u, 1.55)));
+  };
+  const bChineAt = t => Math.max(0.02, bDeckAt(t) * (0.74 + 0.20 * (1 - t)));
+  const xAt = (t, level) => -L / 2 + t * L + (t > 0.72 ? Math.pow((t - 0.72) / 0.28, 1.5) * (level === 'deck' ? 0.48 : level === 'chine' ? 0.22 : 0) : 0);
+
+  const nx = 20, yLo = -0.15, yHi = 0.08;
+  const stns = [];
+  for (let i = 0; i <= nx; i++) {
+    const t = i / nx;
+    const pk = [xAt(t, 'keel'), yKeelAt(t), 0];
+    const pc = [xAt(t, 'chine'), yChineAt(t), bChineAt(t)];
+    const pd = [xAt(t, 'deck'), yDeckAt(t), bDeckAt(t)];
+    const fLo = clamp((yLo - pk[1]) / Math.max(1e-4, pc[1] - pk[1]), 0, 1);
+    const fHi = clamp((yHi - pk[1]) / Math.max(1e-4, pc[1] - pk[1]), 0, 1);
+    const gHi = clamp((yHi - pc[1]) / Math.max(1e-4, pd[1] - pc[1]), 0, 1);
+    const cam = 0.12 * Math.sin(clamp(pd[2] / (B / 2), 0, 1) * Math.PI * 0.5);
+    stns.push({
+      bot: [pk, lerp3(pk, pc, fLo), lerp3(pk, pc, fHi), pc],
+      side: [pc, lerp3(pc, pd, gHi), pd],
+      pd, cam,
+    });
+  }
+
+  const botCols = [ANTIFOUL, BOOTTOP, NAVGREY];
+  const sideCols = [BOOTTOP, NAVGREY];
+  for (let i = 0; i < nx; i++) {
+    const A = stns[i], C = stns[i + 1];
+    for (let j = 0; j < 3; j++) {
+      const q0 = A.bot[j], q1 = A.bot[j + 1], r0 = C.bot[j], r1 = C.bot[j + 1];
+      flatQuad(q0, r0, r1, q1, botCols[j]);
+      flatQuad(mirP(q0), mirP(q1), mirP(r1), mirP(r0), botCols[j]);
+    }
+    for (let j = 0; j < 2; j++) {
+      const q0 = A.side[j], q1 = A.side[j + 1], r0 = C.side[j], r1 = C.side[j + 1];
+      flatQuad(q0, r0, r1, q1, sideCols[j]);
+      flatQuad(mirP(q0), mirP(q1), mirP(r1), mirP(r0), sideCols[j]);
+    }
+    // Cambered non-slip dark grey deck + low gunwale coaming
+    const c0 = [A.pd[0], A.pd[1] + A.cam, 0], c1 = [C.pd[0], C.pd[1] + C.cam, 0];
+    flatQuad(mirP(A.pd), c0, c1, mirP(C.pd), NAVDARK);
+    flatQuad(c0, A.pd, C.pd, c1, NAVDARK);
+    const lip0 = [A.pd[0], A.pd[1] + 0.08, A.pd[2]], lip1 = [C.pd[0], C.pd[1] + 0.08, C.pd[2]];
+    flatQuad(A.pd, C.pd, lip1, lip0, COAMING);
+    flatQuad(mirP(A.pd), mirP(lip0), mirP(lip1), mirP(C.pd), COAMING);
+  }
+
+  // Flat transom closure at i = 0
+  const T0 = stns[0];
+  flatTri(T0.bot[0], T0.bot[1], mirP(T0.bot[1]), ANTIFOUL);
+  for (let j = 1; j < 3; j++) flatQuad(mirP(T0.bot[j]), T0.bot[j], T0.bot[j + 1], mirP(T0.bot[j + 1]), botCols[j]);
+  for (let j = 0; j < 2; j++) flatQuad(mirP(T0.side[j]), T0.side[j], T0.side[j + 1], mirP(T0.side[j + 1]), sideCols[j]);
+  flatTri(mirP(T0.pd), T0.pd, [T0.pd[0], T0.pd[1] + T0.cam, 0], NAVGREY);
+
+  g.raw(pos, nrm, col);
+
+  // Underbody skeg, twin shafts, bronze propellers, twin rudders, transom exhausts
+  g.box(0.45 * L, 0.56, 0.14, -0.12 * L, -1.16, 0, ANTIFOUL);
+  for (const s of [-1, 1]) {
+    g.spar([-0.14 * L, -0.78, s * 0.42], [-0.40 * L, -1.18, s * 0.58], 0.045, 0x4a4e52, 6);
+    g.spar([-0.37 * L, -0.66, s * 0.58], [-0.40 * L, -1.18, s * 0.58], 0.035, 0x3a3e42, 4);
+    g.cyl(0.08, 0.08, 0.22, -0.41 * L, -1.19, s * 0.59, 0x9a7b42, 6, 0, Math.PI / 2);
+    g.box(0.55, 0.58, 0.08, -0.45 * L, -0.95, s * 0.58, ANTIFOUL);
+    g.cyl(0.11, 0.11, 0.25, -0.50 * L - 0.06, 0.58, s * 0.65, 0x242628, 8, 0, Math.PI / 2);
+  }
+
+  // Forward trunk cabin & low open wheelhouse
+  g.box(0.10 * L, 0.62, 0.36 * B, 0.12 * L, 1.72, 0, 0x727c84);
+  g.box(0.105 * L, 0.10, 0.38 * B, 0.12 * L, 2.06, 0, COAMING);
+  for (const s of [-1, 1]) {
+    g.box(0.115 * L, 0.78, 0.12, 0.018 * L, 1.78, s * 0.19 * B, 0x727c84);
+  }
+  g.box(0.14, 0.78, 0.38 * B, 0.075 * L, 1.78, 0, 0x727c84);
+  g.box(0.06, 0.42, 0.37 * B, 0.072 * L, 2.34, 0, WIN, 0, 0, 0.35);
+  g.box(0.08, 0.06, 0.38 * B, 0.065 * L, 2.54, 0, COAMING);
+  // Interior binnacle, helm wheel, searchlight, pelorus
+  g.cyl(0.12, 0.16, 0.65, 0.048 * L, 1.75, 0, 0x3a3228, 6);
+  g.cyl(0.24, 0.24, 0.06, 0.040 * L, 2.04, 0, 0x6a4e32, 8, 0, Math.PI / 2 - 0.3);
+  g.cyl(0.12, 0.12, 0.22, 0.05 * L, 2.24, -0.21 * B, 0x2d3238, 8, 0, Math.PI / 2);
+  g.cyl(0.08, 0.10, 0.28, 0.05 * L, 2.24, 0.21 * B, 0x6a6048, 6);
+
+  // Aft engine-room hatch & muffled cowl vents (no funnel)
+  g.box(0.14 * L, 0.36, 0.34 * B, -0.12 * L, 1.54, 0, COAMING);
+  for (const sx of [-0.075 * L, -0.165 * L]) {
+    for (const s of [-1, 1]) g.cyl(0.12, 0.14, 0.32, sx, 1.82, s * 0.12 * B, 0x5d656d, 6);
+  }
+
+  // Angled port & starboard 21-inch torpedo tubes
+  for (const s of [-1, 1]) {
+    g.spar([-0.04 * L, 1.70, s * 1.25], [0.24 * L, 1.86, s * 1.42], 0.24, 0x667078, 10);
+    g.spar([0.238 * L, 1.86, s * 1.418], [0.252 * L, 1.868, s * 1.427], 0.20, 0x22262a, 10);
+    g.box(0.28, 0.26, 0.38, 0.04 * L, 1.54, s * 1.30, 0x3e444a);
+    g.box(0.28, 0.28, 0.38, 0.16 * L, 1.64, s * 1.37, 0x3e444a);
+  }
+
+  // Foredeck gun mount with splinter shield & angled barrel
+  g.cyl(0.46, 0.48, 0.42, 0.34 * L, 1.98, 0, 0x667078, 10);
+  g.box(0.38, 0.24, 0.22, 0.33 * L, 2.22, 0, 0x2c3034);
+  g.spar([0.34 * L, 2.26, 0], [0.43 * L, 2.50, 0], 0.045, 0x22262a, 6);
+
+  // Raked signal mast, yardarm & radio aerials up to y = 5.5 m
+  g.spar([-0.06 * L, 1.45, 0], [-0.09 * L, 5.25, 0], 0.065, MAST, 6);
+  g.spar([-0.082 * L, 4.25, -0.88], [-0.082 * L, 4.25, 0.88], 0.032, MAST, 5);
+  g.spar([-0.09 * L, 5.20, 0], [-0.095 * L, 5.50, 0], 0.018, RIG, 4);
+  for (const s of [-1, 1]) {
+    g.spar([-0.082 * L, 4.25, s * 0.82], [-0.092 * L, 5.45, s * 0.72], 0.014, RIG, 4);
+    g.spar([-0.082 * L, 4.20, 0], [-0.06 * L, 1.45, s * 0.22 * B], 0.018, RIG, 3);
+  }
+
+  whiteEnsign(g, -L * 0.47, 1.24, 0, 1.6);
+  return g.build();
+}
+
+export function makeByType(t, variant = 0, dims, opts) {
   const F = FUNNELS[variant % FUNNELS.length];
   switch (t) {
     case 'liner': return makeLiner(dims?.L ?? 142, dims?.B ?? 18.5, F, variant === 4 ? 0x5a5e62 : HULLBLACK);
@@ -721,7 +881,8 @@ export function makeByType(t, variant = 0, dims) {
     case 'lighter': return makeLighter(variant % 3 === 0, dims?.L ?? 25, dims?.B ?? 6.5);
     case 'tug': return makeTug(dims?.L ?? 29, dims?.B ?? 7.4, F);
     case 'ferry': return makeFerry();
+    case 'mtb': return makeMTB(dims?.L ?? 20.7, dims?.B ?? 4.6);
   }
 }
-export const NOMINAL = { liner: [142, 18.5], tramp: [102, 14.5], coaster: [58, 9.5], collier: [82, 12.5], barque: [85, 12.5], schooner: [40, 8.5], sbarge: [25.5, 6], lighter: [25, 6.5], tug: [29, 7.4] };
-export const DRAFT = { liner: 8.5, tramp: 7, coaster: 4.4, collier: 6, barque: 6.5, schooner: 3.4, sbarge: 1.8, lighter: 1.8, tug: 3.4 };
+export const NOMINAL = { liner: [142, 18.5], tramp: [102, 14.5], coaster: [58, 9.5], collier: [82, 12.5], barque: [85, 12.5], schooner: [40, 8.5], sbarge: [25.5, 6], lighter: [25, 6.5], tug: [29, 7.4], mtb: [20.7, 4.6] };
+export const DRAFT = { liner: 8.5, tramp: 7, coaster: 4.4, collier: 6, barque: 6.5, schooner: 3.4, sbarge: 1.8, lighter: 1.8, tug: 3.4, mtb: 1.5 };
