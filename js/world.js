@@ -200,7 +200,7 @@ export function makeBuildingMaterial(state) {
   return m;
 }
 
-// ---------------------------------------------------------------- crane template
+// ---------------------------------------------------------------- crane & lamp templates
 function craneGeometry(luff = 0.75) {
   const g = new GB(), C = 0x34312d, C2 = 0x4a4540;
   for (const [x, z] of [[-3, -3], [3, -3], [3, 3], [-3, 3]]) g.box(0.6, 8, 0.6, x, 4, z, C);
@@ -215,6 +215,188 @@ function craneGeometry(luff = 0.75) {
   g.spar([tx, ty, 0], [tx, Math.max(4, ty - 16), 0], 0.05, 0x222222, 3);
   g.box(0.6, 0.8, 0.6, tx, Math.max(4, ty - 16), 0, 0x222222);
   return g.build();
+}
+
+const LAMP_LANTERN_Y = 4.81;
+const RIDE_HEIGHT = { liner: 26, tramp: 20, collier: 17, coaster: 14, barque: 24, schooner: 15, tug: 9, sbarge: 13, lighter: 3 };
+
+function lampGeometry() {
+  const g = new GB(), IRON = 0x1e2124, GLASS = 0xd8ceb0;
+  g.cyl(0.22, 0.28, 0.7, 0, 0.35, 0, IRON, 6);
+  g.cyl(0.08, 0.13, 3.6, 0, 2.5, 0, IRON, 6);
+  g.box(0.7, 0.06, 0.06, 0, 3.9, 0, IRON);
+  g.cyl(0.24, 0.12, 0.24, 0, 4.42, 0, IRON, 6);
+  g.cyl(0.26, 0.18, 0.54, 0, LAMP_LANTERN_Y, 0, GLASS, 4);
+  g.cyl(0.05, 0.30, 0.26, 0, 5.21, 0, IRON, 4);
+  g.cyl(0.02, 0.04, 0.16, 0, 5.42, 0, IRON, 4);
+  return g.build();
+}
+
+function makeGlowPoints(positions, state, size, coreCol, haloCol, dynamic = false) {
+  const geo = new THREE.BufferGeometry();
+  const posAttr = new THREE.BufferAttribute(positions, 3);
+  if (dynamic) posAttr.setUsage(THREE.DynamicDrawUsage);
+  geo.setAttribute('position', posAttr);
+  const uniforms = THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
+    uScale: { value: 800 },
+    uSize: { value: size },
+    uNight: { value: 0 },
+    uCore: { value: new THREE.Color(coreCol) },
+    uHalo: { value: new THREE.Color(haloCol) },
+  }]);
+  const mat = new THREE.ShaderMaterial({
+    uniforms, fog: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `
+      uniform float uScale; uniform float uSize; uniform float uNight;
+      varying float vFade;
+      #include <fog_pars_vertex>
+      void main() {
+        if (uNight <= 0.01) {
+          gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+          gl_PointSize = 0.0;
+          vFade = 0.0;
+          #ifdef USE_FOG
+          vFogDepth = 0.0;
+          #endif
+          return;
+        }
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        gl_Position = projectionMatrix * mv;
+        float px = uSize * uScale / max(1.0, -mv.z);
+        gl_PointSize = clamp(px, 2.2, 180.0);
+        vFade = smoothstep(0.01, 0.45, uNight) * clamp(px / 2.2, 0.25, 1.0);
+        #ifdef USE_FOG
+        vFogDepth = -mv.z;
+        #endif
+      }`,
+    fragmentShader: `
+      uniform float uNight; uniform vec3 uCore; uniform vec3 uHalo;
+      varying float vFade;
+      #include <fog_pars_fragment>
+      void main() {
+        if (uNight <= 0.01) discard;
+        vec2 d = gl_PointCoord - 0.5;
+        float r2 = dot(d, d) * 4.0;
+        if (r2 > 1.0) discard;
+        float r = sqrt(r2);
+        float core = exp(-r2 * 10.0);
+        float halo = pow(1.0 - r, 2.2) * 0.48;
+        float fogAtten = 1.0;
+        #ifdef USE_FOG
+          #ifdef FOG_EXP2
+            float fogFactor = 1.0 - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
+          #else
+            float fogFactor = smoothstep(fogNear, fogFar, vFogDepth);
+          #endif
+          fogAtten = 1.0 - fogFactor;
+        #endif
+        float alpha = (core + halo) * vFade * fogAtten;
+        vec3 col = mix(uHalo, uCore, core);
+        gl_FragColor = vec4(col, alpha);
+      }`,
+  });
+  mat.uniforms.uNight = state.uNight;
+  const pts = new THREE.Points(geo, mat);
+  pts.frustumCulled = false;
+  const sz = new THREE.Vector2();
+  pts.onBeforeRender = (renderer, _sc, camera) => {
+    if (!camera.isPerspectiveCamera) return;
+    renderer.getDrawingBufferSize(sz);
+    mat.uniforms.uScale.value = sz.y * 0.5 / Math.tan(camera.fov * Math.PI / 360);
+  };
+  return pts;
+}
+
+function sampleGasLamps(W, grid, buildings) {
+  const inBuilding = (x, z) => {
+    for (const b of buildings) {
+      const dx = x - b.x, dz = z - b.z;
+      if (Math.abs(dx) > b.L + b.D || Math.abs(dz) > b.L + b.D) continue;
+      const ca = Math.cos(b.a), sa = Math.sin(b.a);
+      if (Math.abs(dx * ca + dz * sa) < b.L / 2 + 0.5 && Math.abs(-dx * sa + dz * ca) < b.D / 2 + 0.5) return true;
+    }
+    return false;
+  };
+  const raw = [];
+  const off = 2.5;
+  const tryAdd = (x, z, ang) => { if (grid.regionAt(x, z) === 0 && !inBuilding(x, z)) raw.push({ x, z, ang }); };
+
+  // 1. locks (both banks, staggered so narrow locks keep lamps on both sides)
+  for (const Lk of W.locks) {
+    const a = Lk.start, b = Lk.end;
+    const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz);
+    if (L < 10) continue;
+    const ux = dx / L, uz = dz / L, nx = -uz, nz = ux, ang = Math.atan2(uz, ux);
+    const lOff = Lk.width / 2 + off, n = Math.max(2, Math.round(L / 52));
+    for (const sgn of [-1, 1]) {
+      const shift = sgn > 0 ? 0.25 : 0.75;
+      for (let k = 0; k < n; k++) {
+        const t = (k + shift) * L / n;
+        if (t < 4 || t > L - 4) continue;
+        tryAdd(a[0] + ux * t + nx * lOff * sgn, a[1] + uz * t + nz * lOff * sgn, ang);
+      }
+    }
+  }
+  // 2. docks quay edges
+  for (const d of W.docks) {
+    const poly = d.poly;
+    for (let i = 0; i < poly.length; i++) {
+      const a = poly[i], b = poly[(i + 1) % poly.length];
+      const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz);
+      if (L < 18) continue;
+      const ux = dx / L, uz = dz / L, nx = -uz, nz = ux, ang = Math.atan2(uz, ux);
+      const n = Math.max(1, Math.round(L / 60));
+      for (let k = 0; k < n; k++) {
+        const t = (k + 0.5) * L / n, bx = a[0] + ux * t, bz = a[1] + uz * t;
+        const rP = grid.regionAt(bx + nx * off, bz + nz * off), rM = grid.regionAt(bx - nx * off, bz - nz * off);
+        const rPf = grid.regionAt(bx + nx * 6, bz + nz * 6), rMf = grid.regionAt(bx - nx * 6, bz - nz * 6);
+        if (rP === 0 && rM !== 0) tryAdd(bx + nx * off, bz + nz * off, ang);
+        else if (rM === 0 && rP !== 0) tryAdd(bx - nx * off, bz - nz * off, ang);
+        else if (rPf === 0 && rMf !== 0) tryAdd(bx + nx * off, bz + nz * off, ang);
+        else if (rMf === 0 && rPf !== 0) tryAdd(bx - nx * off, bz - nz * off, ang);
+      }
+    }
+  }
+  // 3. riverfront buildings edges
+  for (const b of W.buildings) {
+    const [cx, cz, L, D, , a] = b;
+    const pts = rectPts(cx, cz, L, D, a, 0);
+    for (let i = 0; i < 4; i++) {
+      const p1 = pts[i], p2 = pts[(i + 1) % 4];
+      const dx = p2[0] - p1[0], dz = p2[1] - p1[1], el = Math.hypot(dx, dz);
+      if (el < 24) continue;
+      const ux = dx / el, uz = dz / el, ang = Math.atan2(uz, ux);
+      let nx = -uz, nz = ux;
+      const mx = (p1[0] + p2[0]) / 2, mz = (p1[1] + p2[1]) / 2;
+      if ((mx - cx) * nx + (mz - cz) * nz < 0) { nx = -nx; nz = -nz; }
+      if (grid.regionAt(mx + nx * 12, mz + nz * 12) !== 1 && grid.regionAt(mx + nx * 24, mz + nz * 24) !== 1) continue;
+      const n = Math.max(1, Math.round(el / 60));
+      for (let k = 0; k < n; k++) {
+        const t = (k + 0.5) * el / n;
+        tryAdd(p1[0] + ux * t + nx * off, p1[1] + uz * t + nz * off, ang);
+      }
+    }
+  }
+  // spatial hash deduplication (~30 m min spacing)
+  const minDist = 30, d2 = minDist * minDist, buckets = new Map(), kept = [];
+  for (const p of raw) {
+    const gx = Math.floor(p.x / minDist), gz = Math.floor(p.z / minDist);
+    let ok = true;
+    for (let ix = gx - 1; ix <= gx + 1 && ok; ix++) {
+      for (let iz = gz - 1; iz <= gz + 1 && ok; iz++) {
+        const arr = buckets.get(`${ix},${iz}`);
+        if (!arr) continue;
+        for (const q of arr) if ((p.x - q.x) ** 2 + (p.z - q.z) ** 2 < d2) { ok = false; break; }
+      }
+    }
+    if (ok) {
+      kept.push(p);
+      const key = `${gx},${gz}`;
+      if (!buckets.has(key)) buckets.set(key, []);
+      buckets.get(key).push(p);
+    }
+  }
+  return kept;
 }
 
 // ---------------------------------------------------------------- main build
@@ -342,6 +524,33 @@ export function buildWorld(W, scene, state) {
     im.castShadow = true; scene.add(im);
   });
 
+  // quay & lock gas lamps
+  const lamps = sampleGasLamps(W, grid, all);
+  const lampMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7, metalness: 0.3 });
+  lampMat.onBeforeCompile = sh => {
+    sh.uniforms.uNight = state.uNight;
+    sh.vertexShader = sh.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying float vLantern;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLantern = step(4.55, position.y) * step(position.y, 5.07);');
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uNight;\nvarying float vLantern;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0, 0.72, 0.30) * vLantern * smoothstep(0.01, 0.45, uNight) * 2.0;');
+  };
+  const lampMesh = new THREE.InstancedMesh(lampGeometry(), lampMat, lamps.length);
+  const lampPos = new Float32Array(lamps.length * 3);
+  lamps.forEach((p, i) => {
+    q.setFromAxisAngle(up, -p.ang);
+    m4.compose(new THREE.Vector3(p.x, QUAY, p.z), q, new THREE.Vector3(1, 1, 1));
+    lampMesh.setMatrixAt(i, m4);
+    lampPos[i * 3] = p.x;
+    lampPos[i * 3 + 1] = QUAY + LAMP_LANTERN_Y;
+    lampPos[i * 3 + 2] = p.z;
+  });
+  scene.add(lampMesh);
+  const lampGlow = makeGlowPoints(lampPos, state, 6.5, 0xffe8a0, 0xffa638);
+  scene.add(lampGlow);
+  out.lamps = lampMesh; out.lampGlow = lampGlow;
+
   // moored shipping
   const shipMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide });
   out.shipMat = shipMat;
@@ -369,6 +578,20 @@ export function buildWorld(W, scene, state) {
     im.castShadow = true; im.receiveShadow = true; scene.add(im);
     if (where === 'r') out.riverShips.push({ im, list, draft: DRAFT[t], L0, B0 });
   }
+  // moored-vessel riding lights
+  const ridePos = new Float32Array(W.ships.length * 3);
+  const riverLights = [];
+  W.ships.forEach((s, i) => {
+    const h = RIDE_HEIGHT[s[3]] ?? 12;
+    ridePos[i * 3] = s[0];
+    ridePos[i * 3 + 1] = DOCK_LEVEL + h;
+    ridePos[i * 3 + 2] = s[1];
+    if (s[6] === 'r') riverLights.push({ idx: i, x: s[0], z: s[1], draft: DRAFT[s[3]] ?? 4, h });
+  });
+  const rideGlow = makeGlowPoints(ridePos, state, 4.5, 0xfff8e4, 0xffdfa0, true);
+  scene.add(rideGlow);
+  out.ridingLights = rideGlow;
+
   // floating timber rafts
   const raftGeo = new THREE.BoxGeometry(1, 0.7, 1);
   const rafts = new THREE.InstancedMesh(raftGeo, new THREE.MeshStandardMaterial({ color: 0x9a7c55, roughness: 0.9 }), W.rafts.length);
@@ -386,6 +609,11 @@ export function buildWorld(W, scene, state) {
       });
       g.im.instanceMatrix.needsUpdate = true;
     }
+    for (const rl of riverLights) {
+      const bedY = grid.bedAt(rl.x, rl.z);
+      ridePos[rl.idx * 3 + 1] = Math.max(tide, bedY + rl.draft * 0.85) + rl.h;
+    }
+    rideGlow.geometry.attributes.position.needsUpdate = true;
   };
   return out;
 }
