@@ -1,6 +1,17 @@
-export const VERSION = 'v1.1.0';
+export const VERSION = 'v1.2.0';
 
 export const UPDATES = [
+  {
+    version: 'v1.2.0',
+    date: '2026-11-30',
+    summary: 'Wave 2: Pacing, MTB & Visual Authenticity',
+    items: [
+      '#2 Fourth playable vessel: 68-ft WWII Motor Torpedo Boat (MTB 102) with 40-knot hard-chine planing hull, inward turn bank, stern rooster-tail spray, petrol marine engine audio, and Victoria Dock West Entrance access.',
+      '#15 Real-time (1×) pacing mode toggled via R or the Real-time button, scaling clock, tide, locks, bridges, vessel handling, and wakes while preserving hold-T (×12) hasten.',
+      '#12 Authentic 1938 shipping-line funnel liveries and hull colours on moored liners in the Royal Docks (P&O, Union-Castle, Shaw Savill, New Zealand Shipping Co., Port Line, Blue Funnel, Glen Line, Royal Mail, and more).',
+      '#16 "Show updates" modal and intro version indicator displaying release history and current version.'
+    ]
+  },
   {
     version: 'v1.1.0',
     date: '2026-11-29',
