@@ -891,7 +891,61 @@ export function makeLighter(covered = false, L = 25, B = 6.5) {
   });
   if (covered) g.box(L * 0.78, 1.2, B * 0.76, 0, D + 0.6, 0, 0x4a5040);
   else { g.box(L * 0.78, 0.14, B * 0.76, 0, D + 0.05, 0, 0x14110e); if (Math.random() < 0.5) g.box(L * 0.5, 0.9, B * 0.58, -1, D + 0.4, 0, 0x8a6a48); }
+  // Fore & aft towing bitts
+  for (const sx of [-0.455, 0.455]) {
+    const bx = sx * L;
+    g.cyl(0.14, 0.16, 0.75, bx, D + 0.38, 0, 0x262422, 6);
+    g.box(0.22, 0.14, 0.9, bx, D + 0.62, 0, 0x262422);
+  }
   return g.build();
+}
+
+const TOWLINE_MAT = new THREE.MeshStandardMaterial({ color: 0x5c4a34, roughness: 0.92 });
+export function makeTowlineMesh(seg = 8) {
+  const rings = seg + 1;
+  const pos = new Float32Array(rings * 4 * 3);
+  const idx = [];
+  for (let i = 0; i < seg; i++) {
+    const a = i * 4, b = (i + 1) * 4;
+    for (let k = 0; k < 4; k++) {
+      const k2 = (k + 1) & 3;
+      idx.push(a + k, b + k, b + k2, a + k, b + k2, a + k2);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3).setUsage(THREE.DynamicDrawUsage));
+  geo.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(rings * 4 * 3), 3));
+  geo.setIndex(idx);
+  const mesh = new THREE.Mesh(geo, TOWLINE_MAT);
+  mesh.frustumCulled = false;
+  mesh.userData.seg = seg;
+  return mesh;
+}
+
+export function updateTowlineMesh(mesh, ax, ay, az, bx, by, bz, ropeLen, waterY) {
+  const seg = mesh.userData.seg || 8;
+  const attr = mesh.geometry.attributes.position;
+  const arr = attr.array;
+  const dx = bx - ax, dy = by - ay, dz = bz - az;
+  const dist = Math.hypot(dx, dy, dz);
+  const hd = Math.hypot(dx, dz) || 1;
+  const rx = (-dz / hd) * 0.085, rz = (dx / hd) * 0.085;
+  const sag = Math.min(1.5, 0.16 + 0.42 * Math.sqrt(Math.max(0, ropeLen * ropeLen - dist * dist)));
+  const minY = (waterY ?? 0) + 0.08;
+  for (let i = 0; i <= seg; i++) {
+    const f = i / seg;
+    const cx = ax + dx * f;
+    const cz = az + dz * f;
+    const cy = Math.max(minY, ay + dy * f - 4 * f * (1 - f) * sag);
+    const o = i * 12;
+    // 4-sided diamond cross-section
+    arr[o] = cx; arr[o + 1] = cy + 0.085; arr[o + 2] = cz;
+    arr[o + 3] = cx + rx; arr[o + 4] = cy; arr[o + 5] = cz + rz;
+    arr[o + 6] = cx; arr[o + 7] = cy - 0.085; arr[o + 8] = cz;
+    arr[o + 9] = cx - rx; arr[o + 10] = cy; arr[o + 11] = cz - rz;
+  }
+  attr.needsUpdate = true;
+  mesh.geometry.computeVertexNormals();
 }
 
 export function makeTug(L = 30, B = 7.5, F = FUNNELS[2]) {

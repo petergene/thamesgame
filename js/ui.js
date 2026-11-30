@@ -356,8 +356,15 @@ export class UI {
     for (const a of this.S.ai) {
       if (a.mode === 'gone') continue;
       const d = this.S.cap ? this.S.cap.decision(a) : null, cls = d ? d.cls : '';
-      g.fillStyle = { give: '#b8620e', stand: '#24485a', col: '#b0281c' }[cls] || 'rgba(30,30,30,.8)';
+      const col = { give: '#b8620e', stand: '#24485a', col: '#b0281c' }[cls] || 'rgba(30,30,30,.8)';
+      g.fillStyle = col;
       this._rect(g, X, Z, a.x, a.z, Math.max(a.L * 1.8, 50), Math.max(a.B * 2.2, 22), a.h);
+      if (a.tows.length) {
+        g.save(); g.strokeStyle = col; g.lineWidth = 1.2; g.beginPath();
+        g.moveTo(X(a.x), Z(a.z));
+        for (const t of a.tows) g.lineTo(X(t.x), Z(t.z));
+        g.stroke(); g.restore();
+      }
       for (const t of a.tows) this._rect(g, X, Z, t.x, t.z, 40, 18, t.h);
       if (a.dom && (cls === 'give' || cls === 'stand' || cls === 'col')) g.fillText(a.mode === 'collision' || a.mode === 'stopped' ? 'COLLISION' : a.dom.extremis ? 'ARTS. 21, 27' : a.dom.ruleShown.toUpperCase(), X(a.x) + 9, Z(a.z) - 6);
     }
@@ -412,8 +419,17 @@ export class UI {
     for (const a of sim.ai) {
       if (a.mode === 'gone') continue;
       const d = sim.cap ? sim.cap.decision(a) : null;
-      g.fillStyle = { give: '#b8620e', stand: '#24485a', col: '#b0281c' }[d ? d.cls : ''] || '#333';
-      this._rect(g, x => (x - B.x0) * sc, z => (z - B.z0) * sc, a.x, a.z, Math.max(a.L, 30), Math.max(a.B * 1.4, 11), a.h);
+      const col = { give: '#b8620e', stand: '#24485a', col: '#b0281c' }[d ? d.cls : ''] || '#333';
+      g.fillStyle = col;
+      const mX = x => (x - B.x0) * sc, mZ = z => (z - B.z0) * sc;
+      this._rect(g, mX, mZ, a.x, a.z, Math.max(a.L, 30), Math.max(a.B * 1.4, 11), a.h);
+      if (a.tows.length) {
+        g.save(); g.strokeStyle = col; g.lineWidth = 0.7; g.beginPath();
+        g.moveTo(mX(a.x), mZ(a.z));
+        for (const t of a.tows) g.lineTo(mX(t.x), mZ(t.z));
+        g.stroke(); g.restore();
+        for (const t of a.tows) this._rect(g, mX, mZ, t.x, t.z, t.L, t.B * 1.3, t.h);
+      }
     }
     g.restore();
     const stopM = p.speed > 0.15 && sim.stoppingDist ? sim.stoppingDist(p) : 0;

@@ -15,7 +15,7 @@
 //   Art. 27/29  special circumstances; the ordinary practice of seamen
 //   Art. 28  one short blast: "I am directing my course to starboard"; two: "to port"; three: "my engines are going full speed astern"
 import * as THREE from 'three';
-import { makeByType, makeFerryRigged } from './ships.js';
+import { makeByType, makeFerryRigged, makeTowlineMesh, updateTowlineMesh } from './ships.js';
 import { tideRate } from './sim.js';
 import { ADDED_MASS, LIGHTER_DISP, particularsFor } from './particulars.js';
 
@@ -285,17 +285,69 @@ export class Captains {
       nextDecide: Math.random() * DECIDE, dwell: 0, resumeT: 35, act: null, lastSig: -99, lastSigRt: -99, tr: { tick: -2, plan: new Float32Array(4 * (K + 1)), cur: new Float32Array(4 * (K + 1)) } };
     v.title = { barge: 'Sailing barge ', tow: 'Tug ', steamer: 'SS ', ferry: 'Ferry ' }[type] + nm;
     v.short = v.title;
-    v.Lf = v.L; v.Bf = v.B; v.cOff = 0;
+    v.Lf = v.L; v.Bf = v.B; v.cOff = 0; v.sweptB = v.B;
     if (type === 'tow') {
       const nt = 2 + (k % 3);
-      for (let j = 0; j < nt; j++) { const lm = new THREE.Mesh(makeByType('lighter', j), this.mat); lm.castShadow = true; this.scene.add(lm); v.tows.push({ mesh: lm, x: 0, z: 0, h: 0, D: v.L / 2 + 14 + j * 27 }); }
-      const back = v.tows[nt - 1].D + 12.5;
-      v.Lf = v.L / 2 + back; v.cOff = v.L / 2 - v.Lf / 2; v.mass += nt * LIGHTER_DISP * ADDED_MASS;
+      let back = v.L * 0.35;
+      for (let j = 0; j < nt; j++) {
+        const lm = new THREE.Mesh(makeByType('lighter', j), this.mat);
+        lm.castShadow = true;
+        this.scene.add(lm);
+        const line = makeTowlineMesh();
+        this.scene.add(line);
+        const ropeLen = j === 0 ? 11.5 : 6.5;
+        const hookA = j === 0 ? -0.35 * v.L : -0.455 * 25;
+        const bittB = 0.455 * 25;
+        back += ropeLen + 25 - (j === 0 ? 0 : 25 - 2 * 0.455 * 25);
+        v.tows.push({
+          mesh: lm, line, x: 0, z: 0, h: 0, vx: 0, vz: 0, w: 0,
+          L: 25, B: 6.5, ropeLen, hookA, bittB,
+          pc: { i: -1, s: 0, d: 0, ang: 0, w: 300 },
+        });
+      }
+      v.nomLf = v.L / 2 + back;
+      v.Lf = v.nomLf; v.cOff = v.L / 2 - v.Lf / 2; v.mass += nt * LIGHTER_DISP * ADDED_MASS;
       v.title += ` with ${nt} lighters`;
     }
     v.I = v.mass * (v.Lf * v.Lf + v.B * v.B) / 12;
     this.list.push(v);
     return v;
+  }
+  initTows(v) {
+    if (!v.tows.length) return;
+    const ch = Math.cos(v.h), sh = Math.sin(v.h);
+    let ax = v.x + ch * v.tows[0].hookA, az = v.z + sh * v.tows[0].hookA;
+    for (const t of v.tows) {
+      const bx = ax - ch * t.ropeLen, bz = az - sh * t.ropeLen;
+      t.x = bx - ch * t.bittB; t.z = bz - sh * t.bittB;
+      t.h = v.h;
+      t.vx = ch * v.v; t.vz = sh * v.v; t.w = 0;
+      this.proj(t.x, t.z, v.pc.i, t.pc);
+      ax = t.x - ch * t.bittB; az = t.z - sh * t.bittB;
+    }
+    this.updateTowEnvelope(v);
+  }
+  setTowVisible(v, vis) {
+    for (const t of v.tows) { t.mesh.visible = vis; t.line.visible = vis; }
+  }
+  updateTowEnvelope(v) {
+    if (!v.tows.length) return;
+    const ch = Math.cos(v.h), sh = Math.sin(v.h);
+    let minAl = -v.L / 2, maxAl = v.L / 2, maxAc = v.B / 2;
+    for (const t of v.tows) {
+      const ct = Math.cos(t.h), st = Math.sin(t.h), hl = t.L * 0.5, hb = t.B * 0.5;
+      for (const [su, sv] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        const dx = t.x + ct * hl * su - st * hb * sv - v.x;
+        const dz = t.z + st * hl * su + ct * hb * sv - v.z;
+        const al = dx * ch + dz * sh, ac = Math.abs(-dx * sh + dz * ch);
+        if (al < minAl) minAl = al;
+        if (al > maxAl) maxAl = al;
+        if (ac > maxAc) maxAc = ac;
+      }
+    }
+    v.Lf = Math.max(v.L, maxAl - minAl);
+    v.cOff = (minAl + maxAl) * 0.5;
+    v.sweptB = clamp(maxAc * 2, v.B, 28);
   }
   spawn() {
     let k = 0;
@@ -341,7 +393,7 @@ export class Captains {
     if (mode !== 'depart') { v.x = o.x; v.z = o.z; v.h = Math.atan2(o.tz, o.tx); }
     v.v = fresh ? v.vmax * v.vf * 0.8 : mode === 'depart' ? 0 : v.vmax * 0.6;
     v.ri = o.i; this.progress(v); this.proj(v.x, v.z, -1, v.pc);
-    if (mode !== 'depart') { v.trail.length = 0; if (v.tows.length) for (let k2 = 60; k2 >= 0; k2--) v.trail.push([v.x - Math.cos(v.h) * k2 * 3, v.z - Math.sin(v.h) * k2 * 3]); }
+    if (mode !== 'depart') { v.trail.length = 0; if (v.tows.length) this.initTows(v); }
   }
   depart(v) { this.voyage(v, 'depart'); this.windIfNeeded(v); }
   // casting off facing the wrong way: wind her (turn round), swinging the bow out towards mid-river
@@ -354,8 +406,10 @@ export class Captains {
   recycle(v, inbound) {
     const old = { x: v.x, z: v.z };
     this.voyage(v, v.type !== 'steamer' || inbound ? 'in' : 'out');
-    if (Math.hypot(v.x - this.cam.x, v.z - this.cam.z) < 700 || this.crowded(v, 60)) { v.x = old.x; v.z = old.z; v.mode = 'gone'; v.mesh.visible = false; return false; }
-    v.mesh.visible = true; v.v = v.vmax * 0.6; v.track = null; v.odo = 0;
+    if (Math.hypot(v.x - this.cam.x, v.z - this.cam.z) < 700 || this.crowded(v, 60)) {
+      v.x = old.x; v.z = old.z; v.mode = 'gone'; v.mesh.visible = false; this.setTowVisible(v, false); return false;
+    }
+    v.mesh.visible = true; this.setTowVisible(v, true); v.v = v.vmax * 0.6; v.track = null; v.odo = 0;
     for (const o of this.list) o.encs.delete(v.id);
     this.playerEnc.delete(v.id);
     return true;
@@ -448,7 +502,7 @@ export class Captains {
       }
       v.wdT = 0; v.wdU = v.u;
     }
-    v.Bf = v.windDir ? v.Lf : v.B;   // turning round, she sweeps a circle
+    v.Bf = v.windDir ? v.Lf : Math.max(v.B, v.sweptB || v.B);   // turning round or swinging a tow sweeps wider
     if (v.windDir && (v.windT = (v.windT || 0) + dt) > 120) v.windDir = 0;
     const cmd = v.cmd, lat = Math.max(0.8, 0.32 * Math.abs(v.v));
     v.dc += clamp(cmd.dT - v.dc, -lat * dt, lat * dt);
@@ -488,7 +542,103 @@ export class Captains {
     const kd = Math.exp(-dt / 7); v.dx *= kd; v.dz *= kd; v.yr *= Math.exp(-dt / 4);
     this.proj(v.x, v.z, v.pc.i, v.pc);
     if (v.type === 'ferry') v.paddleAngle = (v.paddleAngle || 0) + (v.v / 2.55) * dt;
-    if (v.tows.length) { const L = v.trail[v.trail.length - 1]; if (!L || Math.hypot(v.x - L[0], v.z - L[1]) > 3) { v.trail.push([v.x, v.z]); if (v.trail.length > 90) v.trail.shift(); } }
+    if (v.tows.length) this.stepTows(v, dt, current);
+  }
+  stepTows(v, dt, current) {
+    if (dt <= 0 || !v.tows.length) return;
+    const g = this.S.grid;
+    // 1. Anisotropic hydrodynamic drag & tidal stream on each lighter
+    for (const t of v.tows) {
+      this.proj(t.x, t.z, v.pc.i, t.pc);
+      const c = current ? this.curAt(t.pc, CUR_TOW) : ZERO2;
+      const rvx = t.vx - c[0], rvz = t.vz - c[1];
+      const ch = Math.cos(t.h), sh = Math.sin(t.h);
+      let u = rvx * ch + rvz * sh;
+      let s = -rvx * sh + rvz * ch;
+      u *= Math.exp(-0.22 * dt);
+      s *= Math.exp(-1.55 * dt);
+      t.w = clamp((t.w - 0.055 * u * s * dt) * Math.exp(-1.85 * dt), -0.45, 0.45);
+      t.vx = clamp(ch * u - sh * s + c[0], -15, 15);
+      t.vz = clamp(sh * u + ch * s + c[1], -15, 15);
+      t.x += t.vx * dt;
+      t.z += t.vz * dt;
+      t.h = wrap(t.h + t.w * dt);
+    }
+
+    // 2. Articulated towline constraints (pull-only taut hawser + bow lever arm) & anti-override
+    const invM = 1.0, invI = 12 / ((25 * 25 + 6.5 * 6.5) * 1.4);
+    const vch = Math.cos(v.h), vsh = Math.sin(v.h);
+    const tvx = vch * v.v + v.dx, tvz = vsh * v.v + v.dz;
+    for (let iter = 0; iter < 3; iter++) {
+      for (let j = 0; j < v.tows.length; j++) {
+        const t = v.tows[j];
+        let ax, az, avx, avz, lh;
+        if (j === 0) {
+          ax = v.x + vch * t.hookA; az = v.z + vsh * t.hookA;
+          avx = tvx; avz = tvz; lh = v.h;
+        } else {
+          const prev = v.tows[j - 1];
+          const pch = Math.cos(prev.h), psh = Math.sin(prev.h);
+          const prx = -pch * prev.bittB, prz = -psh * prev.bittB;
+          ax = prev.x + prx; az = prev.z + prz;
+          avx = prev.vx - prev.w * prz; avz = prev.vz + prev.w * prx; lh = prev.h;
+        }
+        const rx = Math.cos(t.h) * t.bittB, rz = Math.sin(t.h) * t.bittB;
+        const bx = t.x + rx, bz = t.z + rz;
+        const dx = bx - ax, dz = bz - az;
+        const dist = Math.hypot(dx, dz);
+        if (dist > t.ropeLen) {
+          const ux = dx / dist, uz = dz / dist;
+          const err = dist - t.ropeLen;
+          const rCrossU = rx * uz - rz * ux;
+          const wSum = invM + invI * rCrossU * rCrossU;
+          const corr = err / wSum;
+          t.x -= ux * corr * invM;
+          t.z -= uz * corr * invM;
+          t.h = wrap(t.h - rCrossU * corr * invI);
+          if (iter === 2) {
+            const rx2 = Math.cos(t.h) * t.bittB, rz2 = Math.sin(t.h) * t.bittB;
+            const vBx = t.vx - t.w * rz2, vBz = t.vz + t.w * rx2;
+            const relV = (vBx - avx) * ux + (vBz - avz) * uz;
+            if (relV > 0) {
+              const rCrossU2 = rx2 * uz - rz2 * ux;
+              const wSum2 = invM + invI * rCrossU2 * rCrossU2;
+              const jv = relV / wSum2;
+              t.vx = clamp(t.vx - ux * jv * invM, -15, 15);
+              t.vz = clamp(t.vz - uz * jv * invM, -15, 15);
+              t.w = clamp(t.w - rCrossU2 * jv * invI, -0.5, 0.5);
+            }
+          }
+        } else if (dist < 2.2) {
+          // Anti-override fender repulsion when slowing/stopping
+          const ux = dist > 0.05 ? dx / dist : -Math.cos(lh);
+          const uz = dist > 0.05 ? dz / dist : -Math.sin(lh);
+          const push = (2.2 - dist) * 0.5;
+          t.x += ux * push; t.z += uz * push;
+          if (iter === 2) {
+            const relV = (t.vx - avx) * ux + (t.vz - avz) * uz;
+            if (relV < 0) { t.vx -= ux * relV * 0.6; t.vz -= uz * relV * 0.6; }
+          }
+        }
+      }
+    }
+
+    // 3. Soft bank clearance so trailing lighters never snag inside quays
+    for (const t of v.tows) {
+      this.proj(t.x, t.z, v.pc.i, t.pc);
+      const ch = Math.cos(t.h), sh = Math.sin(t.h);
+      for (const sgn of [0.48, -0.48]) {
+        const px = t.x + ch * t.L * sgn, pz = t.z + sh * t.L * sgn;
+        if (g.blocked(px, pz) || g.regionAt(px, pz) !== 1) {
+          const inD = -Math.sign(t.pc.d || 1);
+          const nx = -Math.sin(t.pc.ang) * inD, nz = Math.cos(t.pc.ang) * inD;
+          t.x += nx * 0.45; t.z += nz * 0.45;
+          const outV = t.vx * (-nx) + t.vz * (-nz);
+          if (outV > 0) { t.vx += nx * outV; t.vz += nz * outV; }
+        }
+      }
+    }
+    this.updateTowEnvelope(v);
   }
   forget(v) { for (const o of this.list) if (o !== v) o.encs.delete(v.id); }   // others reassess a vessel that has stopped
   arrive(v) {
@@ -506,6 +656,7 @@ export class Captains {
     const want = Math.abs(wrap(a - v.h)) < Math.PI / 2 ? a : a + Math.PI;
     const rate = v.type === 'ferry' ? 0.18 : 0.05;
     v.h = wrap(v.h + clamp(wrap(want - v.h), -rate * dt, rate * dt));
+    if (v.tows.length) this.stepTows(v, dt, false);
     if (v.dwell > 0) return;
     if (v.type === 'ferry' || v.ready) { if (this.S.st >= v.nextDecide) this.readyCheck(v); return; }
     if (v.type === 'steamer' && v.mode === 'waiting') {
@@ -579,12 +730,18 @@ export class Captains {
     }
     if (v.tacking && !cmd.forceRoute) return this.predictLinear(v, cmd.f, out, KK, cmd.tackNow);
     const R = v.R, o = this.scratch2 || (this.scratch2 = { i: 0 });
-    o.i = v.ri;
+    const oTail = this.scratch3 || (this.scratch3 = { i: 0 });
+    o.i = v.ri; oTail.i = Math.max(0, v.ri - 8);
     let u = v.u, vel = v.v, dc = v.dc, da = v.da;
     const lat = Math.max(0.8, 0.32 * Math.abs(v.v));
     this.rp(R, u, o);
     const c = this.curAt(v.pc, CUR2), along = c[0] * o.tx + c[1] * o.tz;
     const ex = v.x - (o.x - o.tz * da), ez = v.z - (o.z + o.tx * da);
+    const hasTow = v.tows.length > 0;
+    const lastTow = hasTow ? v.tows[v.tows.length - 1] : null;
+    const tailLen = hasTow ? Math.max(v.L * 0.5, (v.nomLf || v.Lf) - v.L * 0.5) : 0;
+    const actTailX = lastTow ? lastTow.x - Math.cos(lastTow.h) * (lastTow.L * 0.5) : 0;
+    const actTailZ = lastTow ? lastTow.z - Math.sin(lastTow.h) * (lastTow.L * 0.5) : 0;
     for (let k = 0; k <= KK; k++) {
       if (k > 0) {
         let tgt = cmd.f >= 0 ? this.vPlan(v, u) * cmd.f : cmd.f * v.vmax * 0.6;
@@ -596,8 +753,20 @@ export class Captains {
         da += (dc - da) * Math.min(1, DT_K * Math.max(1, Math.abs(vel)) / (LOOK(v) * 1.2));   // she answers her helm with a lag
         this.rp(R, u, o);
       }
-      const fade = Math.max(0, 1 - k / 4), ch = o.tx, sh = o.tz, i = 4 * k;
-      out[i] = o.x - o.tz * da + ex * fade + ch * v.cOff; out[i + 1] = o.z + o.tx * da + ez * fade + sh * v.cOff; out[i + 2] = ch; out[i + 3] = sh;
+      const fade = Math.max(0, 1 - k / 4), i = 4 * k;
+      if (hasTow) {
+        const bx = o.x - o.tz * da + ex * fade + o.tx * (v.L * 0.5);
+        const bz = o.z + o.tx * da + ez * fade + o.tz * (v.L * 0.5);
+        this.rp(R, Math.max(0, u - tailLen), oTail);
+        const rtx = oTail.x - oTail.tz * da * 0.65, rtz = oTail.z + oTail.tx * da * 0.65;
+        const tailX = rtx + (actTailX - rtx) * fade, tailZ = rtz + (actTailZ - rtz) * fade;
+        const dx = bx - tailX, dz = bz - tailZ, dl = Math.hypot(dx, dz) || 1;
+        out[i] = (bx + tailX) * 0.5; out[i + 1] = (bz + tailZ) * 0.5;
+        out[i + 2] = dx / dl; out[i + 3] = dz / dl;
+      } else {
+        const ch = o.tx, sh = o.tz;
+        out[i] = o.x - o.tz * da + ex * fade + ch * v.cOff; out[i + 1] = o.z + o.tx * da + ez * fade + sh * v.cOff; out[i + 2] = ch; out[i + 3] = sh;
+      }
     }
     return out;
   }
@@ -902,28 +1071,51 @@ export class Captains {
       for (const e of v.encs.values()) this.endEnc(v, e.o);
     }
   }
+  bodyOfPart(v, q) {
+    if (!q || !q.lighter) return this.bodyOf(v);
+    const t = q.lighter, m = LIGHTER_DISP * ADDED_MASS;
+    return { m, I: m * (t.L * t.L + t.B * t.B) / 12, x: t.x, z: t.z, vx: t.vx, vz: t.vz, w: t.w };
+  }
+  setBodyPart(v, q, b, dvx = 0, dvz = 0) {
+    if (!q || !q.lighter) { this.setBody(v, b); return; }
+    const t = q.lighter;
+    t.vx = clamp(b.vx, -15, 15); t.vz = clamp(b.vz, -15, 15); t.w = clamp(b.w, -0.5, 0.5);
+    // Transfer a damped pull onto the towing tug
+    const share = 0.35 * (b.m / Math.max(1, v.mass));
+    const ch = Math.cos(v.h), sh = Math.sin(v.h);
+    const vx = ch * v.v + v.dx + dvx * share, vz = sh * v.v + v.dz + dvz * share;
+    v.v = vx * ch + vz * sh; v.dx = vx - ch * v.v; v.dz = vz - sh * v.v;
+  }
   collidePlayer() {
     const p = this.S.player; if (!p) return;
     const pm = p.mass ?? particularsFor(p.type, p.V).mass;
     for (const v of this.list) {
       if (v.mode === 'gone' || Math.abs(v.x - p.x) > 400 || Math.abs(v.z - p.z) > 400) continue;
-      const parts = [{ x: v.x, z: v.z, h: v.h, L: v.L * 0.96, B: v.B }];
-      for (const t of v.tows) parts.push({ x: t.x, z: t.z, h: t.h, L: 24.5, B: 6.5 });
+      const parts = [{ x: v.x, z: v.z, h: v.h, L: v.L * 0.96, B: v.B, lighter: null }];
+      for (const t of v.tows) parts.push({ x: t.x, z: t.z, h: t.h, L: 24.5, B: 6.5, lighter: t });
       for (const q of parts) {
         if (Math.hypot(q.x - p.x, q.z - p.z) > (q.L + p.L) / 2 + 2) continue;
         const c = this.obb(p.x, p.z, p.h, p.L * 0.96, p.B, q.x, q.z, q.h, q.L, q.B);
         if (!c) continue;
         const A = { m: pm, I: pm * (p.L * p.L + p.B * p.B) / 12, x: p.x, z: p.z, vx: Math.cos(p.h) * p.speed + (p.dx || 0), vz: Math.sin(p.h) * p.speed + (p.dz || 0), w: p.yr || 0 };
-        const B = this.bodyOf(v);
+        const B = this.bodyOfPart(v, q);
+        const obx = B.vx, obz = B.vz;
         const rel = this.impulse(A, B, c);
         // positional correction, shared by inverse mass (the lighter vessel is shoved)
-        const kb = A.m / (A.m + B.m), ka = 1 - kb, px = v.x, pz = v.z;
-        v.x += c.n[0] * c.pen * kb; v.z += c.n[1] * c.pen * kb;
+        const kb = A.m / (A.m + B.m), ka = 1 - kb;
         let pa = ka;
-        if (this.hullBlocked(v)) { v.x = px; v.z = pz; pa = 1; B.vx = B.vz = 0; }
+        if (q.lighter) {
+          q.lighter.x += c.n[0] * c.pen * kb; q.lighter.z += c.n[1] * c.pen * kb;
+          this.proj(q.lighter.x, q.lighter.z, v.pc.i, q.lighter.pc);
+        } else {
+          const px = v.x, pz = v.z;
+          v.x += c.n[0] * c.pen * kb; v.z += c.n[1] * c.pen * kb;
+          if (this.hullBlocked(v)) { v.x = px; v.z = pz; pa = 1; B.vx = B.vz = 0; }
+        }
         p.x -= c.n[0] * c.pen * pa; p.z -= c.n[1] * c.pen * pa;
         const ch = Math.cos(p.h), sh = Math.sin(p.h); p.speed = A.vx * ch + A.vz * sh; p.dx = A.vx - ch * p.speed; p.dz = A.vz - sh * p.speed; p.yr = A.w;
-        this.setBody(v, B); this.proj(v.x, v.z, v.pc.i, v.pc);
+        this.setBodyPart(v, q, B, B.vx - obx, B.vz - obz);
+        if (!q.lighter) this.proj(v.x, v.z, v.pc.i, v.pc);
         if (rel > 0.35) {
           const pe = this.playerEnc.get(v.id) || this.lastPlayerEnc(v);
           this.strike(v, rel, true);
@@ -937,15 +1129,36 @@ export class Captains {
     const L = this.list;
     for (let i = 0; i < L.length; i++) {
       const a = L[i]; if (a.mode === 'gone') continue;
+      const acx = a.x + Math.cos(a.h) * a.cOff, acz = a.z + Math.sin(a.h) * a.cOff;
       for (let j = i + 1; j < L.length; j++) {
         const b = L[j]; if (b.mode === 'gone') continue;
-        const r = (a.L + b.L) / 2; if (Math.abs(a.x - b.x) > r || Math.abs(a.z - b.z) > r) continue;
-        const c = this.obb(a.x, a.z, a.h, a.L * 0.96, a.B, b.x, b.z, b.h, b.L * 0.96, b.B); if (!c) continue;
-        const A = this.bodyOf(a), B = this.bodyOf(b), rel = this.impulse(A, B, c);
-        const kb = A.m / (A.m + B.m);
-        a.x -= c.n[0] * c.pen * (1 - kb); a.z -= c.n[1] * c.pen * (1 - kb); b.x += c.n[0] * c.pen * kb; b.z += c.n[1] * c.pen * kb;
-        this.setBody(a, A); this.setBody(b, B);
-        if (rel > 0.35) { if (this.log && this.log.length > 30) this.log.shift(); (this.log || (this.log = [])).push(`${this.S.st.toFixed(0)}s ${a.short}[${a.mode},${a.cmd.kind}] x ${b.short}[${b.mode},${b.cmd.kind}] rel ${rel.toFixed(2)} encA ${a.encs.has(b.id)} encB ${b.encs.has(a.id)} s ${a.pc.s.toFixed(0)} d ${a.pc.d.toFixed(0)}/${b.pc.d.toFixed(0)}`); this.strike(a, rel, false); this.strike(b, rel, false); }
+        const bcx = b.x + Math.cos(b.h) * b.cOff, bcz = b.z + Math.sin(b.h) * b.cOff;
+        const r = (a.Lf + b.Lf) / 2 + 24;
+        if (Math.abs(acx - bcx) > r || Math.abs(acz - bcz) > r) continue;
+        const partsA = [{ x: a.x, z: a.z, h: a.h, L: a.L * 0.96, B: a.B, lighter: null }];
+        for (const t of a.tows) partsA.push({ x: t.x, z: t.z, h: t.h, L: 24.5, B: 6.5, lighter: t });
+        const partsB = [{ x: b.x, z: b.z, h: b.h, L: b.L * 0.96, B: b.B, lighter: null }];
+        for (const t of b.tows) partsB.push({ x: t.x, z: t.z, h: t.h, L: 24.5, B: 6.5, lighter: t });
+        for (const pa of partsA) for (const pb of partsB) {
+          if (Math.hypot(pa.x - pb.x, pa.z - pb.z) > (pa.L + pb.L) / 2 + 2) continue;
+          const c = this.obb(pa.x, pa.z, pa.h, pa.L, pa.B, pb.x, pb.z, pb.h, pb.L, pb.B);
+          if (!c) continue;
+          const A = this.bodyOfPart(a, pa), B = this.bodyOfPart(b, pb);
+          const oax = A.vx, oaz = A.vz, obx = B.vx, obz = B.vz;
+          const rel = this.impulse(A, B, c);
+          const kb = A.m / (A.m + B.m);
+          if (pa.lighter) { pa.lighter.x -= c.n[0] * c.pen * (1 - kb); pa.lighter.z -= c.n[1] * c.pen * (1 - kb); }
+          else { a.x -= c.n[0] * c.pen * (1 - kb); a.z -= c.n[1] * c.pen * (1 - kb); }
+          if (pb.lighter) { pb.lighter.x += c.n[0] * c.pen * kb; pb.lighter.z += c.n[1] * c.pen * kb; }
+          else { b.x += c.n[0] * c.pen * kb; b.z += c.n[1] * c.pen * kb; }
+          this.setBodyPart(a, pa, A, A.vx - oax, A.vz - oaz);
+          this.setBodyPart(b, pb, B, B.vx - obx, B.vz - obz);
+          if (rel > 0.35) {
+            if (this.log && this.log.length > 30) this.log.shift();
+            (this.log || (this.log = [])).push(`${this.S.st.toFixed(0)}s ${a.short}[${a.mode},${a.cmd.kind}] x ${b.short}[${b.mode},${b.cmd.kind}] rel ${rel.toFixed(2)} encA ${a.encs.has(b.id)} encB ${b.encs.has(a.id)} s ${a.pc.s.toFixed(0)} d ${a.pc.d.toFixed(0)}/${b.pc.d.toFixed(0)}`);
+            this.strike(a, rel, false); this.strike(b, rel, false);
+          }
+        }
       }
     }
   }
@@ -1044,17 +1257,22 @@ export class Captains {
     }
   }
   placeTows(v, tide) {
-    const tr = v.trail;
-    for (const t of v.tows) {
-      let need = t.D, px = v.x, pz = v.z, k = tr.length - 1, hx = Math.cos(v.h), hz = Math.sin(v.h);
-      while (k >= 0) {
-        const q = tr[k], seg = Math.hypot(px - q[0], pz - q[1]);
-        if (seg >= need) { const f = need / seg; hx = (px - q[0]) / seg; hz = (pz - q[1]) / seg; px = px + (q[0] - px) * f; pz = pz + (q[1] - pz) * f; need = 0; break; }
-        need -= seg; if (seg > 0.01) { hx = (px - q[0]) / seg; hz = (pz - q[1]) / seg; } px = q[0]; pz = q[1]; k--;
-      }
-      if (need > 0) { px -= hx * need; pz -= hz * need; }
-      t.x = px; t.z = pz; t.h = Math.atan2(hz, hx);
-      t.mesh.position.set(px, tide, pz); t.mesh.rotation.set(0, -t.h, 0);
+    const rt = this.S.rt || 0;
+    let ax = v.x + Math.cos(v.h) * v.tows[0].hookA;
+    let ay = tide + 3.2;
+    let az = v.z + Math.sin(v.h) * v.tows[0].hookA;
+    for (let j = 0; j < v.tows.length; j++) {
+      const t = v.tows[j];
+      const bob = Math.sin(rt * 1.1 + t.L + j * 1.4) * 0.04;
+      const ly = tide + bob;
+      t.mesh.position.set(t.x, ly, t.z);
+      t.mesh.rotation.set(0, -t.h, 0);
+      const ch = Math.cos(t.h), sh = Math.sin(t.h);
+      const bx = t.x + ch * t.bittB, bz = t.z + sh * t.bittB;
+      updateTowlineMesh(t.line, ax, ay, az, bx, ly + 1.85, bz, t.ropeLen, tide);
+      ax = t.x - ch * t.bittB;
+      ay = ly + 1.85;
+      az = t.z - sh * t.bittB;
     }
   }
 
@@ -1105,4 +1323,4 @@ export class Captains {
 }
 const S_ST = c => c.S.st;
 const PLAN = v => (v._plan || (v._plan = { dT: 0, f: 1, kind: 'plan', forceRoute: false }));
-const CUR = [0, 0], CUR2 = [0, 0], CUR3 = [0, 0], ZERO2 = [0, 0], VEL = [0, 0], VA = [0, 0], VB = [0, 0], WTMP = {}, CONTACTS = [];
+const CUR = [0, 0], CUR2 = [0, 0], CUR3 = [0, 0], CUR_TOW = [0, 0], ZERO2 = [0, 0], VEL = [0, 0], VA = [0, 0], VB = [0, 0], WTMP = {}, CONTACTS = [];
