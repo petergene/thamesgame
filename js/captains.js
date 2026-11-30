@@ -44,6 +44,35 @@ const NAMES = {
 };
 const TS = [1.8, 3.0, 4.4, 5.4];  // draught classes for the channel survey
 
+const NAV_GEO = new THREE.SphereGeometry(0.28, 5, 5);
+const NAV_MATS = {
+  r: new THREE.MeshBasicMaterial({ color: 0xff3020 }),
+  g: new THREE.MeshBasicMaterial({ color: 0x20ff60 }),
+  w: new THREE.MeshBasicMaterial({ color: 0xfff2d0 }),
+};
+function makeAiNavLights(sub, sp) {
+  const g = new THREE.Group();
+  const put = (k, x, y, z) => { const m = new THREE.Mesh(NAV_GEO, NAV_MATS[k]); m.position.set(x, y, z); g.add(m); };
+  const bx = sub === 'tow' ? 0.17 * sp.L : (sub === 'coaster' || sub === 'collier') ? -0.27 * sp.L : 0;
+  const by = sub === 'barge' ? 2.4 : sub === 'ferry' ? 5.8 : sub === 'tow' ? 5.8 : sp.air * 0.55;
+  put('r', bx, by, -sp.B * 0.44);
+  put('g', bx, by, sp.B * 0.44);
+  put('w', -sp.L / 2, sub === 'barge' ? 2.0 : sub === 'tow' ? 3.2 : sp.air * 0.42, 0);
+  if (sp.steam) {
+    if (sub === 'tow') {
+      put('w', 0.26 * sp.L, sp.air - 1.2, 0);
+      put('w', 0.26 * sp.L, sp.air - 2.6, 0);
+    } else if (sub === 'ferry') {
+      put('w', 0, sp.air - 1.5, 0);
+    } else {
+      put('w', 0.22 * sp.L, sp.air - 1.5, 0);
+      put('w', -0.1 * sp.L, sp.air + 0.5, 0);
+    }
+  }
+  g.visible = false;
+  return g;
+}
+
 export class Captains {
   constructor(sim, scene, mat, ui) {
     this.S = sim; this.scene = scene; this.mat = mat; this.ui = ui;
@@ -235,9 +264,10 @@ export class Captains {
   // ------------------------------------------------------------ vessels
   make(type, sub, k) {
     const sp = particularsFor(sub, { ai: true }), mesh = new THREE.Mesh(makeByType(sp.geo, k % 3, { L: sp.L, B: sp.B }), this.mat);
+    const lights = makeAiNavLights(sub, sp); mesh.add(lights);
     mesh.castShadow = true; this.scene.add(mesh);
     const nm = NAMES[sub][k % NAMES[sub].length];
-    const v = { id: 'v' + this.list.length, type, sub, ...sp, name: nm, mesh, x: 0, z: 0, h: 0, v: 0, dx: 0, dz: 0, yr: 0,
+    const v = { id: 'v' + this.list.length, type, sub, ...sp, name: nm, mesh, lights, x: 0, z: 0, h: 0, v: 0, dx: 0, dz: 0, yr: 0,
       R: null, ri: 0, u: 0, dc: 0, da: 0, cmd: { dT: 0, f: 1, kind: 'plan' }, encs: new Map(), mode: 'underway', pc: { i: -1, s: 0, d: 0, ang: 0, w: 300 },
       tows: [], trail: [], track: null, odo: 0, vf: type === "ferry" ? 1 : rnd(0.84, 1), tack: Math.random() < 0.5 ? 1 : -1, tacking: false, tackT: 0,
       nextDecide: Math.random() * DECIDE, dwell: 0, resumeT: 35, act: null, lastSig: -99, lastSigRt: -99, tr: { tick: -2, plan: new Float32Array(4 * (K + 1)), cur: new Float32Array(4 * (K + 1)) } };
