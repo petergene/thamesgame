@@ -472,7 +472,7 @@ export const ROYAL_DOCKS_LIVERIES = [
 ];
 
 // ---------------------------------------------------------------- shared detail builders
-function funnel(g, x, y0, h, rx, rz, F, rake = 0.1) {
+function funnel(g, x, y0, h, rx, rz, F, rake = 0.1, z0 = 0) {
   const sz = rz / rx;
   const bands = F.bands ?? (F.band
     ? [
@@ -496,7 +496,7 @@ function funnel(g, x, y0, h, rx, rz, F, rake = 0.1) {
     g.add(
       new THREE.CylinderGeometry(r, r, sh, 12, 1, openEnded),
       b.color,
-      [cx, cy, 0],
+      [cx, cy, z0],
       [0, 0, rake],
       [1, 1, sz]
     );
@@ -504,7 +504,7 @@ function funnel(g, x, y0, h, rx, rz, F, rake = 0.1) {
   // steam waste pipe along forward face, parallel to raked funnel axis
   const px = x + Math.cos(rake) * (rx * 1.04) - Math.sin(rake) * (h * 0.39);
   const py = y0 + Math.sin(rake) * (rx * 1.04) + Math.cos(rake) * (h * 0.39);
-  g.cyl(0.08, 0.08, h * 0.78, px, py, 0, 0xc8a448, 5, 0, rake);
+  g.cyl(0.08, 0.08, h * 0.78, px, py, z0, 0xc8a448, 5, 0, rake);
 }
 
 function bridgeWindows(g, x, y, w, h, d, winH = 0.75) {
@@ -920,20 +920,279 @@ export function makeTug(L = 30, B = 7.5, F = FUNNELS[2]) {
   return g.build();
 }
 
-export function makeFerry(L = 50, B = 11) { // Woolwich paddle ferry
-  const g = new GB(), D = 2.2, T = 1.8;
-  loftHull(g, {
-    L, B, T, D, side: HULLBLACK, deck: 0x5a5048, under: RED, boot: BOOT,
-    isBarge: true, bargeRake: 0.15, sheerBow: 0.2, sheerStern: 0.2, bulwark: 0.55, nx: 14,
+const VEHICLE_GEOS = {};
+export function makePeriodVehicle(kind = 'lorry', variant = 0) {
+  const key = `${kind}|${variant}`;
+  if (VEHICLE_GEOS[key]) return VEHICLE_GEOS[key];
+  const g = new GB();
+  const WHEEL = 0x1e1d1b, SPOKE = 0x5c422c, TYRE = 0x222224;
+  const wheel = (x, y, z, r, w = 0.24) => {
+    g.cyl(r, r, w, x, y + r, z, TYRE, 10, Math.PI / 2);
+    g.cyl(r * 0.55, r * 0.55, w + 0.03, x, y + r, z, SPOKE, 8, Math.PI / 2);
+  };
+  if (kind === 'cart') {
+    const bedCol = variant % 2 ? 0x6e5438 : 0x5c4a36;
+    const loadCol = variant % 2 ? 0x8c7048 : 0x4e4234;
+    // 1930s flatbed dray / coster cart (~4.2 x 1.8 x 1.8 m)
+    g.box(2.7, 0.22, 1.65, -0.35, 0.72, 0, bedCol);
+    g.box(2.7, 0.42, 0.10, -0.35, 1.02, 0.78, bedCol);
+    g.box(2.7, 0.42, 0.10, -0.35, 1.02, -0.78, bedCol);
+    g.box(0.10, 0.42, 1.65, -1.65, 1.02, 0, bedCol);
+    // cargo: wooden crates & barrels
+    g.box(1.0, 0.65, 1.15, -0.85, 1.15, 0, loadCol);
+    g.cyl(0.32, 0.30, 0.82, 0.25, 1.24, -0.34, 0x765032, 8);
+    g.cyl(0.32, 0.30, 0.82, 0.25, 1.24, 0.34, 0x6c482c, 8);
+    // shafts forward
+    for (const s of [-1, 1]) {
+      g.spar([0.95, 0.72, s * 0.48], [2.25, 0.82, s * 0.44], 0.05, bedCol, 4);
+      wheel(-0.95, 0, s * 0.86, 0.54, 0.16);
+      wheel(0.55, 0, s * 0.86, 0.44, 0.16);
+    }
+  } else if (kind === 'van') {
+    const bodyCol = [0x3c2224, 0x24364a, 0x2b3d2c][variant % 3];
+    // 1930s delivery van / saloon (~4.5 x 1.8 x 2.05 m)
+    g.box(2.6, 1.32, 1.72, -0.65, 1.18, 0, bodyCol);
+    g.box(2.65, 0.12, 1.78, -0.65, 1.88, 0, 0x2a2a28);
+    g.box(1.05, 1.12, 1.56, 0.95, 1.08, 0, bodyCol);
+    g.box(0.92, 0.68, 1.18, 1.78, 0.86, 0, bodyCol);
+    g.box(0.08, 0.42, 1.42, 1.48, 1.32, 0, WIN);
+    g.box(0.10, 0.56, 0.88, 2.25, 0.84, 0, 0x8e9296); // radiator grille
+    for (const s of [-1, 1]) {
+      wheel(-1.25, 0, s * 0.82, 0.38, 0.22);
+      wheel(1.42, 0, s * 0.82, 0.38, 0.22);
+    }
+  } else {
+    const cabCol = [0x2e4234, 0x3a4654, 0x5c3828][variant % 3];
+    const tiltCol = variant % 2 ? 0x8d826c : 0x6f6552;
+    // 1930s bonneted drop-side Bedford/Morris lorry (~5.8 x 2.1 x 2.45 m)
+    g.box(3.35, 0.28, 2.05, -0.85, 0.82, 0, 0x564636);
+    if (variant % 2 === 0) {
+      // canvas hoop tilt over cargo bed
+      g.box(3.25, 1.38, 1.98, -0.85, 1.64, 0, tiltCol);
+      g.cyl(0.99, 0.99, 3.25, -0.85, 2.10, 0, tiltCol, 8, 0, Math.PI / 2, 0.42);
+    } else {
+      // open drop-sides with stacked crates
+      for (const s of [-1, 1]) g.box(3.3, 0.58, 0.12, -0.85, 1.24, s * 0.96, 0x66523c);
+      g.box(0.12, 0.58, 2.04, -2.48, 1.24, 0, 0x66523c);
+      g.box(1.3, 0.95, 1.45, -1.45, 1.42, -0.1, 0x9b7e54);
+      g.box(1.2, 0.78, 1.35, -0.1, 1.34, 0.12, 0x7a5c3c);
+    }
+    // cab + bonnet
+    g.box(1.12, 1.38, 1.82, 1.38, 1.44, 0, cabCol);
+    g.box(1.05, 0.86, 1.28, 2.28, 1.12, 0, cabCol);
+    g.box(0.08, 0.48, 1.62, 1.94, 1.72, 0, WIN);
+    g.box(0.12, 0.68, 0.96, 2.82, 1.08, 0, 0x8e9296); // radiator
+    for (const s of [-1, 1]) {
+      g.box(0.75, 0.25, 0.35, 2.25, 0.86, s * 0.85, DARK); // mudguards
+      wheel(-1.55, 0, s * 0.94, 0.46, 0.28);
+      wheel(2.15, 0, s * 0.92, 0.44, 0.24);
+    }
+  }
+  const built = g.build();
+  VEHICLE_GEOS[key] = built;
+  return built;
+}
+
+function buildFerryHullAndDeck(g, L = 50, B = 11) {
+  const D = 2.2, T = 1.8;
+  const hq = loftHull(g, {
+    L, B, T, D, side: HULLBLACK, deck: 0x5a5248, under: RED, boot: BOOT, stripe: 0xe8e4d8, stripeH: 0.34,
+    isBarge: true, bargeRake: 0.14, sheerBow: 0.2, sheerStern: 0.2, bulwark: 0, nx: 14,
   });
-  for (const s of [-1, 1]) g.box(9, 3.2, 2.2, 0, D + 0.5, s * (B / 2 + 0.9), 0x2a2a2a);
-  g.box(L * 0.6, 2.6, B * 0.6, 0, D + 1.3, 0, 0xd0c8b4);
-  g.box(L * 0.12, 1.8, B * 1.1, 0, D + 3.4, 0, 0xe0d8c8);
-  bridgeWindows(g, 0, D + 3.4, L * 0.12, 1.8, B * 1.1, 0.55);
-  deckRailsRect(g, 0, D + 2.6, L * 0.6, B * 0.6, 0.75);
-  funnel(g, 6, D + 2.4, 8, 0.8, 0.9, FUNNELS[0], 0);
-  funnel(g, -6, D + 2.4, 8, 0.8, 0.9, FUNNELS[0], 0);
+  // Fore & aft bulwarks leaving open side loading bays at |x| in [7.8, 13.8]
+  for (const s of [-1, 1]) {
+    for (const [x0, x1] of [[-24.2, -13.8], [13.8, 24.2]]) {
+      const n = 4;
+      for (let i = 0; i < n; i++) {
+        const xa = x0 + (x1 - x0) * (i / n), xb = x0 + (x1 - x0) * ((i + 1) / n), xm = (xa + xb) * 0.5;
+        const za = hq.hbDeck(xa), zb = hq.hbDeck(xb), zm = (za + zb) * 0.5;
+        const ya = hq.yDeck(xa), yb = hq.yDeck(xb), ym = (ya + yb) * 0.5;
+        const len = Math.hypot(xb - xa, zb - za), ry = -Math.atan2(s * (zb - za), xb - xa);
+        g.box(len, 0.55, 0.22, xm, ym + 0.28, s * (zm - 0.11), 0xe8e4d8, ry);
+        g.box(len, 0.08, 0.28, xm, ym + 0.58, s * (zm - 0.11), 0x5a4632, ry);
+      }
+    }
+  }
+  // Keep central vehicle deck clear; bulwarks only fore/aft outside side loading bays (|x| in [7.2, 14.5] open)
+  const spL = 22.5, spW = 2.35;
+  for (const s of [-1, 1]) {
+    // Wide overhanging sponson wing & heavy timber rubbing strake
+    g.box(spL, 0.42, spW, 0, D - 0.16, s * (B / 2 + spW * 0.5 - 0.15), HULLBLACK);
+    g.box(spL + 0.4, 0.32, 0.32, 0, D - 0.05, s * (B / 2 + spW - 0.08), 0x3a2a1e);
+    g.box(spL - 0.6, 0.12, spW - 0.2, 0, D + 0.08, s * (B / 2 + spW * 0.5 - 0.15), 0x685c4e);
+    // Diagonal steel sponson struts under overhang
+    for (const sx of [-9.5, -5.8, 5.8, 9.5]) {
+      g.spar([sx, 0.45, s * (B / 2 - 0.2)], [sx, D - 0.25, s * (B / 2 + spW - 0.25)], 0.11, DARK, 4);
+    }
+    // Arched semi-circular paddle box (open fan lower half so turning paddle floats are clearly visible)
+    const pz = s * (B / 2 + 1.15);
+    const pr = 3.05, pw = 2.15;
+    // Fore & aft end bulkheads of paddle box (tucked cleanly under arch shoulders)
+    for (const ex of [-1, 1]) {
+      g.box(0.28, 1.45, pw, ex * (pr - 0.12), D + 0.65, pz, 0xe4dcc8);
+    }
+    // Arch segments forming the semi-circular paddle box roof & louvered outer fascia
+    const nSeg = 9;
+    for (let i = 0; i < nSeg; i++) {
+      const a0 = (i / nSeg) * Math.PI, a1 = ((i + 1) / nSeg) * Math.PI;
+      const am = (a0 + a1) * 0.5;
+      const segLen = 2 * pr * Math.sin(Math.PI / (2 * nSeg)) + 0.12;
+      const ax = Math.cos(am) * pr, ay = 1.05 + Math.sin(am) * pr;
+      if (ay < D - 0.2) continue;
+      g.box(segLen, 0.22, pw, ax, ay, pz, 0xe4dcc8, 0, 0, am - Math.PI / 2);
+      // Outer decorative crescent fascia & dark louvered ventilation panel
+      const oz = s * (B / 2 + 2.15);
+      if (i >= 1 && i <= nSeg - 2) {
+        g.box(segLen * 0.9, 0.65, 0.12, Math.cos(am) * (pr * 0.82), 1.05 + Math.sin(am) * (pr * 0.82), oz, 0x2c2824, 0, 0, am - Math.PI / 2);
+      }
+      g.box(segLen, 0.36, 0.14, Math.cos(am) * (pr - 0.08), 1.05 + Math.sin(am) * (pr - 0.08), oz + s * 0.04, 0xd8d0be, 0, 0, am - Math.PI / 2);
+    }
+    // Nameboard flush against paddle box crown
+    g.box(3.8, 0.38, 0.14, 0, 1.05 + pr * 0.94, s * (B / 2 + 2.22), 0x1c2836);
+    // Side machinery casings beneath promenade deck (leaving central vehicle lanes z in [-3.4, 3.4] clear!)
+    g.box(12.5, 3.4, 1.45, 0, D + 1.7, s * (B / 2 - 0.9), 0xd4ccb8);
+    for (const sx of [-11.5, -8.0, 8.0, 11.5]) {
+      g.cyl(0.11, 0.13, 3.45, sx, D + 1.72, s * (B / 2 - 0.55), DARK, 6);
+    }
+  }
+  // Vehicle deck lane divider stripes
+  g.box(L * 0.76, 0.04, 0.14, 0, D + 0.04, 0, 0xd8cfb8);
+  for (const s of [-1, 1]) g.box(L * 0.72, 0.04, 0.10, 0, D + 0.04, s * 3.55, 0xb8ae98);
+
+  // Elevated midships promenade / passenger deck spanning above the vehicle deck (clear headroom 3.4m)
+  const promL = L * 0.54, promW = B + 1.2, promY = D + 3.4;
+  g.box(promL, 0.28, promW, 0, promY, 0, 0x7c6a54);
+  g.box(promL + 0.3, 0.18, promW + 0.3, 0, promY - 0.18, 0, WHITE);
+  deckRailsRect(g, 0, promY + 0.14, promL, promW - 0.15, 0.9);
+  // Passenger deckhouses/shelters flanking the funnel/casing sides
+  for (const s of [-1, 1]) {
+    g.box(9.5, 1.75, 1.9, 0, promY + 1.0, s * (B / 2 - 1.1), 0xe0d8c6);
+    g.box(9.8, 0.18, 2.1, 0, promY + 1.92, s * (B / 2 - 1.1), 0x4c443a);
+    for (let k = -3; k <= 3; k++) g.box(0.75, 0.65, 0.08, k * 1.2, promY + 1.15, s * (B / 2 - 0.13), WIN);
+  }
+  // Lifeboats on davits on promenade wings
+  lifeboats(g, -promL * 0.36, -promL * 0.14, promY + 0.14, B + 0.8, 4.8);
+  // Athwartships navigating bridge high over promenade
+  const brY = D + 5.75, brW = B + 3.4, brL = 3.2;
+  g.box(brL, 0.24, brW, 1.2, brY - 0.95, 0, WHITE);
+  g.box(brL * 0.85, 1.05, brW * 0.96, 1.2, brY - 0.32, 0, 0xd8d0be); // bridge dodgers
+  g.box(2.6, 1.9, 3.8, 1.2, brY + 0.1, 0, 0xe4dcc8); // central wheelhouse
+  g.box(2.8, 0.22, 4.1, 1.2, brY + 1.15, 0, 0x4a3c2c);
+  bridgeWindows(g, 1.2, brY + 0.1, 2.6, 1.9, 3.8, 0.6);
+  // Bridge wing stanchions & telegraphs
+  for (const s of [-1, 1]) {
+    g.spar([1.2, promY + 0.14, s * (B / 2 - 0.2)], [1.2, brY - 0.95, s * (B / 2 + 1.2)], 0.09, DARK, 4);
+    g.cyl(0.14, 0.16, 0.9, 1.5, brY - 0.4, s * (brW * 0.43), 0x9c7c38, 6);
+  }
+  // Twin tall raked LCC funnels side by side (buff body, black top)
+  const lccFunnel = { body: 0xd4a44e, top: 0x151515, band: null };
+  const fx = -2.6, fy0 = promY + 0.14, fh = 7.6, fRake = 0.08;
+  const fz = B / 2 - 1.15;
+  funnel(g, fx, fy0, fh, 0.72, 0.82, lccFunnel, fRake, -fz);
+  funnel(g, fx, fy0, fh, 0.72, 0.82, lccFunnel, fRake, fz);
+  // Light signal mast forward of bridge
+  g.cyl(0.11, 0.15, 6.2, 4.2, brY + 1.0, 0, MAST, 5);
+  g.box(0.08, 0.08, 2.2, 4.2, brY + 3.2, 0, MAST);
+  // Red Ensign aft
+  ensign(g, -L * 0.46, D + 0.2, 0, 2.0);
+  return {
+    D,
+    funnels: [
+      { x: fx - Math.sin(fRake) * fh, y: fy0 + Math.cos(fRake) * fh, z: -fz },
+      { x: fx - Math.sin(fRake) * fh, y: fy0 + Math.cos(fRake) * fh, z: fz },
+    ],
+  };
+}
+
+function makePaddleWheelGeo(r = 2.55, width = 1.65, nFloats = 10) {
+  const wg = new GB();
+  wg.cyl(0.36, 0.36, width + 0.25, 0, 0, 0, DARK, 8, Math.PI / 2);
+  // Twin concentric iron rims on outer and inner faces
+  for (const s of [-1, 1]) {
+    const z = s * (width * 0.44);
+    for (const rr of [r * 0.56, r * 0.92]) {
+      for (let i = 0; i < nFloats; i++) {
+        const a0 = (i / nFloats) * Math.PI * 2, a1 = ((i + 1) / nFloats) * Math.PI * 2;
+        wg.spar([Math.cos(a0) * rr, Math.sin(a0) * rr, z], [Math.cos(a1) * rr, Math.sin(a1) * rr, z], 0.055, 0x262628, 4);
+      }
+    }
+  }
+  // Radial spokes + wide crimson/ochre wooden paddle floats
+  for (let i = 0; i < nFloats; i++) {
+    const a = (i / nFloats) * Math.PI * 2;
+    const ca = Math.cos(a), sa = Math.sin(a);
+    for (const s of [-1, 1]) {
+      wg.spar([0, 0, s * width * 0.44], [ca * r * 0.96, sa * r * 0.96, s * width * 0.44], 0.055, 0x262628, 4);
+    }
+    wg.box(0.14, 0.58, width, ca * (r * 0.84), sa * (r * 0.84), 0, 0xb83a24, 0, 0, a - Math.PI / 2);
+  }
+  return wg.build();
+}
+
+export function makeFerry(L = 50, B = 11) { // Woolwich paddle ferry (merged fallback)
+  const g = new GB();
+  buildFerryHullAndDeck(g, L, B);
   return g.build();
+}
+
+export function makeFerryRigged(mat, L = 50, B = 11) {
+  const group = new THREE.Group();
+  const g = new GB();
+  const info = buildFerryHullAndDeck(g, L, B);
+  const hull = new THREE.Mesh(g.build(), mat);
+  hull.castShadow = true;
+  hull.receiveShadow = true;
+  group.add(hull);
+
+  // Two animated side paddle wheels
+  const wheelGeo = makePaddleWheelGeo(2.55, 1.65, 10);
+  const wheels = [];
+  for (const s of [-1, 1]) {
+    const w = new THREE.Mesh(wheelGeo, mat);
+    w.position.set(0, 1.05, s * (B / 2 + 1.05));
+    w.castShadow = true;
+    group.add(w);
+    wheels.push(w);
+  }
+
+  // Hinged side gangway gates at the forward & aft loading bays
+  const makeGateGroup = sideSign => {
+    const gg = new THREE.Group();
+    const panels = [];
+    for (const bx of [10.8, -10.8]) {
+      const pg = new GB();
+      pg.box(5.6, 0.65, 0.14, 2.8, 0.32, 0, 0x3a3228);
+      pg.box(5.6, 0.10, 0.18, 2.8, 0.68, 0, WHITE);
+      const pm = new THREE.Mesh(pg.build(), mat);
+      pm.position.set(bx - 2.8, info.D + 0.05, sideSign * (B / 2 - 0.18));
+      pm.castShadow = true;
+      gg.add(pm);
+      panels.push(pm);
+    }
+    group.add(gg);
+    return { group: gg, panels, sideSign };
+  };
+  const gates = { port: makeGateGroup(-1), stbd: makeGateGroup(1) };
+
+  // Six period vehicles (lorries, carts, delivery vans) in two deck lanes
+  const kinds = ['lorry', 'cart', 'van', 'lorry', 'van', 'cart'];
+  const vehicles = [];
+  const laneX = [12.5, 0, -12.5];
+  for (let i = 0; i < 6; i++) {
+    const lane = i < 3 ? -1 : 1;
+    const slot = i % 3;
+    const kind = kinds[i];
+    const m = new THREE.Mesh(makePeriodVehicle(kind, i), mat);
+    m.castShadow = true;
+    m.receiveShadow = true;
+    const x = laneX[slot];
+    const z = lane * 1.95;
+    m.position.set(x, info.D + 0.08, z);
+    group.add(m);
+    vehicles.push({ mesh: m, kind, lane, slot, homeX: x, homeZ: z, deckY: info.D + 0.08 });
+  }
+
+  return { group, wheels, funnels: info.funnels, vehicles, gates, D: info.D };
 }
 
 export function makeMTB(L = 20.7, B = 4.6) {

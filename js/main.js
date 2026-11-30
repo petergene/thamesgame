@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { buildWorld, QUAY, DOCK_LEVEL } from './world.js';
-import { buildTowerBridge, buildLondonBridge, buildLandmarks, buildGreenwichPark } from './landmarks.js';
+import { buildTowerBridge, buildLondonBridge, buildLandmarks, buildGreenwichPark, buildWoolwichPiers } from './landmarks.js';
 import { Sim, tideAt, fmtTime, breakTrack } from './sim.js';
 import { TrackRibbons } from './tracks.js';
 import { Captains } from './captains.js';
@@ -59,6 +59,7 @@ async function boot() {
   setLoad('building Tower Bridge…'); await frame();
   const tb = buildTowerBridge(W, scene, world.grid, lmMat);
   const lb = buildLondonBridge(W, scene, world.grid, lmMat);
+  const wp = buildWoolwichPiers(W, scene, world.grid, lmMat);
   const { chimneys } = buildLandmarks(W, scene, lmMat);
   buildGreenwichPark(W, scene, lmMat);
 
@@ -68,6 +69,7 @@ async function boot() {
   ui.open = id => { _open(id); audio.setPaused(ui.pausing); };
   ui.closeOverlays = () => { _close(); audio.setPaused(ui.pausing); };
   const sim = new Sim(W, world, scene, { water: world.waterMat, ship: shipMat }, tb, lb, ui);
+  sim.woolwichPiers = wp;
   ui.sim(sim);
   const cap = new Captains(sim, scene, shipMat, ui);
   sim.cap = cap; sim.ai = cap.list;
@@ -290,6 +292,7 @@ async function boot() {
     for (const ev of cap.events.splice(0)) if (ev.kind === 'collision') collisionToast(ev);
     const tide = sim.tide;
     world.riverWater.position.y = tide;
+    wp.update(tide);
     world.waterMat.uniforms.uTime.value = now / 1000;
     const L = lighting(sim.t);
     if (!ui.pausing) { shipT -= dt; if (shipT <= 0) { world.updateRiverShips(tide); shipT = 0.5; } }
@@ -346,12 +349,25 @@ async function boot() {
         if (a.mode === 'gone') continue;
         const aFrac = Math.abs(a.v) / Math.max(0.1, a.vmax);
         const distCam = Math.hypot(a.x - camera.position.x, a.z - camera.position.z);
-        if (a.type !== 'barge' && Math.random() < dt * (0.6 + aFrac * 2.2 + (a.cmd?.f < 0 ? 1.5 : 0))) {
-          const off = a.type === 'steamer' ? -0.25 * a.L : a.type === 'ferry' ? (Math.random() < 0.5 ? 6 : -6) : -0.06 * a.L;
-          parts.smoke(a.x + Math.cos(a.h) * off, tide + (a.type === 'steamer' ? 16 : 10), a.z + Math.sin(a.h) * off, 0.7 + 0.35 * aFrac, 0.45 + 0.45 * aFrac);
+        const ch = Math.cos(a.h), sh = Math.sin(a.h);
+        if (a.type === 'ferry' && a.ferryRig && distCam < 2200) {
+          if (Math.random() < dt * (0.9 + aFrac * 3.0)) {
+            const f = a.ferryRig.funnels[Math.random() < 0.5 ? 0 : 1];
+            parts.smoke(a.x + ch * f.x - sh * f.z, tide + f.y, a.z + sh * f.x + ch * f.z, 0.72 + 0.32 * aFrac, 0.42 + 0.42 * aFrac);
+          }
+          if (distCam < 900 && Math.abs(a.v) > 0.25 && Math.random() < dt * 22 * Math.max(0.25, aFrac)) {
+            const dir = Math.sign(a.v) || 1;
+            for (const s of [-1, 1]) {
+              const wx = a.x + ch * (-2.6 * dir) - sh * s * (a.B * 0.5 + 1.05);
+              const wz = a.z + sh * (-2.6 * dir) + ch * s * (a.B * 0.5 + 1.05);
+              parts.foam(wx, tide, wz, 1.8 + aFrac * 1.9, 3.4, 0.46 * Math.max(0.35, aFrac), -ch * dir * (1.8 + aFrac * 2.8), -sh * dir * (1.8 + aFrac * 2.8));
+            }
+          }
+        } else if (a.type !== 'barge' && Math.random() < dt * (0.6 + aFrac * 2.2 + (a.cmd?.f < 0 ? 1.5 : 0))) {
+          const off = a.type === 'steamer' ? -0.25 * a.L : -0.06 * a.L;
+          parts.smoke(a.x + ch * off, tide + (a.type === 'steamer' ? 16 : 10), a.z + sh * off, 0.7 + 0.35 * aFrac, 0.45 + 0.45 * aFrac);
         }
         if (distCam < 900 && aFrac > 0.14 && Math.random() < dt * 16 * aFrac) {
-          const ch = Math.cos(a.h), sh = Math.sin(a.h);
           for (const s of [-1, 1]) {
             const bx = a.x + ch * a.L * 0.4 - sh * s * a.B * 0.38, bz = a.z + sh * a.L * 0.4 + ch * s * a.B * 0.38;
             parts.foam(bx, tide, bz, 1.4 + aFrac * 2.2, 3.2, 0.38 * aFrac, -sh * s * 1.1, ch * s * 1.1);

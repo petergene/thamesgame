@@ -19,6 +19,135 @@ function turret(g, r, h, x, y, z, color, capH, capColor, seg = 8) {
   g.add(new THREE.ConeGeometry(r * 1.15, capH, seg), capColor, [x, y + h + capH / 2, z]);
 }
 
+// ------------------------------------------------------------------ Woolwich Free Ferry floating piers
+export function buildWoolwichPiers(W, scene, grid, mat) {
+  const [nx0, nz0] = W.landmarks.woolwich_n, [sx0, sz0] = W.landmarks.woolwich_s;
+  const mx = (nx0 + sx0) / 2, mz = (nz0 + sz0) / 2;
+  const ra = riverAngleAt(W, mx, mz);
+  const tx = Math.cos(ra.ang), tz = Math.sin(ra.ang);
+  const nx = -tz, nz = tx;
+  const sSouth = Math.sign((sx0 - ra.cx) * nx + (sz0 - ra.cz) * nz) || 1;
+  const sNorth = -sSouth;
+
+  const bankDist = s => {
+    for (let d = 40; d < 360; d += 2) {
+      if (grid.regionAt(ra.cx + nx * s * d, ra.cz + nz * s * d) === 0) return d;
+    }
+    return 210;
+  };
+
+  const pontoons = [];
+  const brows = [];
+  const berths = [{}, {}];
+  const W2 = (ox, oz, lx, lz) => [ox + tx * lx - tz * lz, oz + tz * lx + tx * lz];
+
+  for (const [sideKey, s] of [['n', sNorth], ['s', sSouth]]) {
+    const bd = bankDist(s);
+    const bx = ra.cx + nx * s * bd, bz = ra.cz + nz * s * bd;
+    const px = bx - nx * s * 22, pz = bz - nz * s * 22;
+
+    // Fixed shore abutment, approach road, waiting shed, and timber guide dolphins
+    const fg = new GB();
+    const roadZ = s * 10;
+    fg.box(74, 2.2, 24, 0, QUAY - 0.9, roadZ, 0x6c6256);
+    fg.box(74, 0.35, 1.2, 0, QUAY + 0.2, -s * 1.4, 0x3a2a1e);
+    // Shore ferry waiting house & toll kiosk
+    fg.box(16, 4.4, 9, 0, QUAY + 2.2, s * 14, 0x7c6a56);
+    fg.box(17.2, 0.6, 10.2, 0, QUAY + 4.6, s * 14, SLATE);
+    fg.box(6.5, 3.4, 5.5, -16, QUAY + 1.7, s * 6, 0x8a7a64);
+    fg.box(7.2, 0.5, 6.2, -16, QUAY + 3.55, s * 6, SLATE);
+    // Guide dolphin piles fixed in riverbed at ends of the floating pontoon
+    for (const dx of [-55, -28, 28, 55]) {
+      for (const dz of [-6.9, 6.9]) {
+        fg.cyl(0.45, 0.55, 16, dx, QUAY - 2.5, -s * 22 + dz, 0x2e261e, 7);
+      }
+    }
+    const fixedMesh = new THREE.Mesh(fg.build(), mat);
+    fixedMesh.position.set(bx, 0, bz);
+    fixedMesh.rotation.y = -ra.ang;
+    fixedMesh.castShadow = true;
+    fixedMesh.receiveShadow = true;
+    scene.add(fixedMesh);
+
+    // Floating pontoon landing stage (112 m x 13 m, deck at y = tide + 2.15 m)
+    const pg = new GB();
+    const pLen = 112, pWid = 13, deckY = 2.15;
+    pg.box(pLen, 3.2, pWid, 0, 0.55, 0, 0x25282c);          // steel pontoon hull
+    pg.box(pLen + 0.4, 0.25, pWid + 0.4, 0, deckY, 0, 0x5c5044); // timber/cobble deck
+    for (const fz of [-1, 1]) {
+      pg.box(pLen + 0.6, 0.45, 0.35, 0, deckY - 0.2, fz * (pWid / 2 + 0.15), 0x3a2a1e); // fenders
+    }
+    // Passenger shelter & overhead gantry on pontoon
+    pg.box(22, 3.2, 4.2, 0, deckY + 1.6, s * 2.2, 0xd8d0be);
+    pg.box(23.5, 0.35, 5.2, 0, deckY + 3.35, s * 2.2, SLATE);
+    for (let bxk = -48; bxk <= 48; bxk += 16) {
+      pg.cyl(0.24, 0.26, 0.85, bxk, deckY + 0.45, -s * (pWid / 2 - 0.8), 0x222224, 6);
+    }
+    const pontoon = new THREE.Mesh(pg.build(), mat);
+    pontoon.position.set(px, 0, pz);
+    pontoon.rotation.y = -ra.ang;
+    pontoon.castShadow = true;
+    pontoon.receiveShadow = true;
+    scene.add(pontoon);
+    pontoons.push(pontoon);
+
+    // Two hinged steel-truss approach brows connecting abutment to floating pontoon
+    for (const kx of [-24, 24]) {
+      const bg = new GB();
+      const span = 16.5;
+      // Built in local coordinates from hinge at shore (0,0,0) toward river (-s * span along Z)
+      bg.box(5.4, 0.3, span, 0, 0, -s * span / 2, 0x5a5044);
+      for (const rx of [-2.6, 2.6]) {
+        bg.box(0.22, 1.3, span, rx, 0.75, -s * span / 2, 0x3a4046);
+        for (let k = 0; k < 4; k++) {
+          const z0 = -s * (k * span / 4), z1 = -s * ((k + 1) * span / 4);
+          bg.spar([rx, 0.2, z0], [rx, 1.35, z1], 0.08, 0x3a4046, 4);
+        }
+      }
+      const brow = new THREE.Mesh(bg.build(), mat);
+      brow.position.set(bx + tx * kx, QUAY + 0.25, bz + tz * kx);
+      brow.rotation.order = 'YXZ';
+      brow.rotation.y = -ra.ang;
+      brow.castShadow = true;
+      scene.add(brow);
+      brows.push({ mesh: brow, s, span });
+    }
+
+    // Rasterize pontoon into collision grid so vessels cannot clip through it
+    grid.poly([
+      W2(px, pz, -pLen / 2, -pWid / 2),
+      W2(px, pz, pLen / 2, -pWid / 2),
+      W2(px, pz, pLen / 2, pWid / 2),
+      W2(px, pz, -pLen / 2, pWid / 2),
+    ], k => { grid.block[k] = 1; });
+
+    // Two riverward ferry berths alongside the pontoon
+    const berthOff = pWid / 2 + 5.5 + 2.6;
+    [0, 1].forEach(idx => {
+      const kx = (idx === 0 ? -1 : 1) * 34;
+      const pbx = px + tx * kx, pbz = pz + tz * kx;
+      berths[idx][sideKey] = {
+        name: sideKey === 'n' ? 'North Woolwich pier' : 'Woolwich pier',
+        x: pbx - nx * s * berthOff,
+        z: pbz - nz * s * berthOff,
+        pontoonX: pbx,
+        pontoonZ: pbz,
+        ang: ra.ang,
+      };
+    });
+  }
+
+  const update = tide => {
+    for (const p of pontoons) p.position.y = tide;
+    for (const b of brows) {
+      const dy = (tide + 2.15) - (QUAY + 0.25);
+      b.mesh.rotation.x = b.s * Math.atan2(dy, b.span);
+    }
+  };
+  update(0);
+  return { berths, update };
+}
+
 // ------------------------------------------------------------------ Tower Bridge
 export function buildTowerBridge(W, scene, grid, mat) {
   const [x, z] = W.landmarks.tower_bridge;

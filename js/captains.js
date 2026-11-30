@@ -15,7 +15,7 @@
 //   Art. 27/29  special circumstances; the ordinary practice of seamen
 //   Art. 28  one short blast: "I am directing my course to starboard"; two: "to port"; three: "my engines are going full speed astern"
 import * as THREE from 'three';
-import { makeByType } from './ships.js';
+import { makeByType, makeFerryRigged } from './ships.js';
 import { tideRate } from './sim.js';
 import { ADDED_MASS, LIGHTER_DISP, particularsFor } from './particulars.js';
 
@@ -165,13 +165,17 @@ export class Captains {
     ];
     this.colliery = this.wharves.filter(w => /Power|Gasworks/.test(w.name));
     // Woolwich free ferry: two berths at each floating pier, one for each boat
-    const [nx, nz] = W.landmarks.woolwich_n, [sx, sz] = W.landmarks.woolwich_s;
-    const pn = this.proj(nx, nz + 30, -1, {}), ps = this.proj(sx, sz - 30, -1, {});
-    const tn = [Math.cos(pn.ang), Math.sin(pn.ang)], ts = [Math.cos(ps.ang), Math.sin(ps.ang)];
-    this.piers = [-1, 1].map(k => ({
-      n: { name: 'North Woolwich pier', x: nx + tn[0] * 38 * k, z: nz + 30 + tn[1] * 38 * k },
-      s: { name: 'Woolwich pier', x: sx + ts[0] * 38 * k, z: sz - 30 + ts[1] * 38 * k },
-    }));
+    if (S.woolwichPiers && S.woolwichPiers.berths) {
+      this.piers = S.woolwichPiers.berths;
+    } else {
+      const [nx, nz] = W.landmarks.woolwich_n, [sx, sz] = W.landmarks.woolwich_s;
+      const pn = this.proj(nx, nz + 30, -1, {}), ps = this.proj(sx, sz - 30, -1, {});
+      const tn = [Math.cos(pn.ang), Math.sin(pn.ang)], ts = [Math.cos(ps.ang), Math.sin(ps.ang)];
+      this.piers = [-1, 1].map(k => ({
+        n: { name: 'North Woolwich pier', x: nx + tn[0] * 38 * k, z: nz + 30 + tn[1] * 38 * k },
+        s: { name: 'Woolwich pier', x: sx + ts[0] * 38 * k, z: sz - 30 + ts[1] * 38 * k },
+      }));
+    }
   }
   destFor(v) {
     const ok = p => p.s >= (v.type === 'steamer' ? this.sTB : this.sLB) - 1;
@@ -263,11 +267,19 @@ export class Captains {
 
   // ------------------------------------------------------------ vessels
   make(type, sub, k) {
-    const sp = particularsFor(sub, { ai: true }), mesh = new THREE.Mesh(makeByType(sp.geo, k % 3, { L: sp.L, B: sp.B }), this.mat);
+    const sp = particularsFor(sub, { ai: true });
+    let mesh, ferryRig = null;
+    if (type === 'ferry') {
+      ferryRig = makeFerryRigged(this.mat, sp.L, sp.B);
+      mesh = ferryRig.group;
+    } else {
+      mesh = new THREE.Mesh(makeByType(sp.geo, k % 3, { L: sp.L, B: sp.B }), this.mat);
+      mesh.castShadow = true;
+    }
     const lights = makeAiNavLights(sub, sp); mesh.add(lights);
-    mesh.castShadow = true; this.scene.add(mesh);
+    this.scene.add(mesh);
     const nm = NAMES[sub][k % NAMES[sub].length];
-    const v = { id: 'v' + this.list.length, type, sub, ...sp, name: nm, mesh, lights, x: 0, z: 0, h: 0, v: 0, dx: 0, dz: 0, yr: 0,
+    const v = { id: 'v' + this.list.length, type, sub, ...sp, name: nm, mesh, lights, ferryRig, paddleAngle: 0, dwellTotal: 0, pierInfo: null, x: 0, z: 0, h: 0, v: 0, dx: 0, dz: 0, yr: 0,
       R: null, ri: 0, u: 0, dc: 0, da: 0, cmd: { dT: 0, f: 1, kind: 'plan' }, encs: new Map(), mode: 'underway', pc: { i: -1, s: 0, d: 0, ang: 0, w: 300 },
       tows: [], trail: [], track: null, odo: 0, vf: type === "ferry" ? 1 : rnd(0.84, 1), tack: Math.random() < 0.5 ? 1 : -1, tacking: false, tackT: 0,
       nextDecide: Math.random() * DECIDE, dwell: 0, resumeT: 35, act: null, lastSig: -99, lastSigRt: -99, tr: { tick: -2, plan: new Float32Array(4 * (K + 1)), cur: new Float32Array(4 * (K + 1)) } };
@@ -351,11 +363,12 @@ export class Captains {
   ferryBerth(v, side, dwell) {
     const pr = this.piers[this.list.filter(f => f.type === 'ferry').indexOf(v)];
     const at = pr[side], other = pr[side === 'n' ? 's' : 'n'];
-    v.pierSide = side; v.x = at.x; v.z = at.z; this.proj(v.x, v.z, -1, v.pc);
-    const a = v.pc.ang; v.h = Math.abs(wrap(a - v.h)) < Math.PI / 2 ? a : a + Math.PI;
+    v.pierSide = side; v.pierInfo = at; v.x = at.x; v.z = at.z; this.proj(v.x, v.z, -1, v.pc);
+    const a = at.ang !== undefined ? at.ang : v.pc.ang;
+    v.h = Math.abs(wrap(a - v.h)) < Math.PI / 2 ? a : a + Math.PI;
     v.R = this.lineRoute(at, other, 35); v.ri = 0; v.u = 0; v.dc = 0; v.v = 0;
     v.from = { name: at.name }; v.dest = { name: other.name, kind: 'pier' };
-    v.mode = 'berthed'; v.dwell = dwell; v.waitT = 0; v.cmd = { dT: 0, f: 1, kind: 'plan' };
+    v.mode = 'berthed'; v.dwell = dwell; v.dwellTotal = Math.max(20, dwell); v.waitT = 0; v.cmd = { dT: 0, f: 1, kind: 'plan' };
   }
 
   // ------------------------------------------------------------ helpers
@@ -474,6 +487,7 @@ export class Captains {
     v.x += (Math.cos(v.h) * v.v + v.dx + c[0]) * dt; v.z += (Math.sin(v.h) * v.v + v.dz + c[1]) * dt;
     const kd = Math.exp(-dt / 7); v.dx *= kd; v.dz *= kd; v.yr *= Math.exp(-dt / 4);
     this.proj(v.x, v.z, v.pc.i, v.pc);
+    if (v.type === 'ferry') v.paddleAngle = (v.paddleAngle || 0) + (v.v / 2.55) * dt;
     if (v.tows.length) { const L = v.trail[v.trail.length - 1]; if (!L || Math.hypot(v.x - L[0], v.z - L[1]) > 3) { v.trail.push([v.x, v.z]); if (v.trail.length > 90) v.trail.shift(); } }
   }
   forget(v) { for (const o of this.list) if (o !== v) o.encs.delete(v.id); }   // others reassess a vessel that has stopped
@@ -488,8 +502,10 @@ export class Captains {
   // alongside, or waiting off a lock
   lie(v, dt) {
     v.v = 0; v.dwell -= dt;
-    const a = v.pc.ang, want = Math.abs(wrap(a - v.h)) < Math.PI / 2 ? a : a + Math.PI;
-    v.h = wrap(v.h + clamp(wrap(want - v.h), -0.05 * dt, 0.05 * dt));
+    const a = (v.type === 'ferry' && v.pierInfo?.ang !== undefined) ? v.pierInfo.ang : v.pc.ang;
+    const want = Math.abs(wrap(a - v.h)) < Math.PI / 2 ? a : a + Math.PI;
+    const rate = v.type === 'ferry' ? 0.18 : 0.05;
+    v.h = wrap(v.h + clamp(wrap(want - v.h), -rate * dt, rate * dt));
     if (v.dwell > 0) return;
     if (v.type === 'ferry' || v.ready) { if (this.S.st >= v.nextDecide) this.readyCheck(v); return; }
     if (v.type === 'steamer' && v.mode === 'waiting') {
@@ -941,7 +957,90 @@ export class Captains {
       if (v.mode === 'gone') continue;
       const bob = Math.sin(rt * 1.1 + v.L) * 0.05;
       v.mesh.position.set(v.x, tide + bob, v.z); v.mesh.rotation.set(0, -v.h, 0);
+      if (v.ferryRig) this.syncFerry(v);
       if (v.tows.length) this.placeTows(v, tide);
+    }
+  }
+  syncFerry(v) {
+    const rig = v.ferryRig;
+    const wa = -(v.paddleAngle || 0);
+    rig.wheels[0].rotation.z = wa;
+    rig.wheels[1].rotation.z = wa;
+
+    const closeGates = () => {
+      for (const side of ['port', 'stbd']) {
+        for (const pm of rig.gates[side].panels) pm.rotation.y = 0;
+      }
+    };
+
+    if (v.mode !== 'berthed' || !v.pierInfo || v.pierInfo.pontoonX === undefined) {
+      closeGates();
+      for (const veh of rig.vehicles) {
+        veh.mesh.visible = true;
+        veh.mesh.position.set(veh.homeX, veh.deckY, veh.homeZ);
+        veh.mesh.rotation.set(0, 0, 0);
+      }
+      return;
+    }
+
+    // Determine which local side (+1 starboard, -1 port) faces the floating pontoon
+    const nx = -Math.sin(v.h), nz = Math.cos(v.h);
+    const dot = (v.pierInfo.pontoonX - v.x) * nx + (v.pierInfo.pontoonZ - v.z) * nz;
+    const pierDir = dot >= 0 ? 1 : -1;
+    const a = v.pierInfo.ang !== undefined ? v.pierInfo.ang : v.pc.ang;
+    const want = Math.abs(wrap(a - v.h)) < Math.PI / 2 ? a : a + Math.PI;
+    const aligned = Math.abs(wrap(want - v.h)) < 0.14;
+
+    const p = aligned ? clamp(1 - v.dwell / Math.max(1, v.dwellTotal || 60), 0, 1) : 0;
+    const gateOpen = v.dwell <= 0 || !aligned ? 0 : (p < 0.06 ? p / 0.06 : p > 0.90 ? Math.max(0, (0.96 - p) / 0.06) : 1);
+    const activeGate = pierDir > 0 ? rig.gates.stbd : rig.gates.port;
+    const idleGate = pierDir > 0 ? rig.gates.port : rig.gates.stbd;
+    for (const pm of idleGate.panels) pm.rotation.y = 0;
+    for (const pm of activeGate.panels) pm.rotation.y = pierDir * gateOpen * 1.35;
+
+    for (let i = 0; i < rig.vehicles.length; i++) {
+      const veh = rig.vehicles[i];
+      const bx = veh.slot === 2 ? -10.8 : 10.8;
+      const outStart = 0.06 + i * 0.045, outEnd = outStart + 0.16;
+      const inStart = 0.48 + i * 0.048, inEnd = inStart + 0.18;
+
+      if (!aligned || p < outStart || p > inEnd) {
+        veh.mesh.visible = true;
+        veh.mesh.position.set(veh.homeX, veh.deckY, veh.homeZ);
+        veh.mesh.rotation.set(0, 0, 0);
+      } else if (p <= outEnd) {
+        // Disembarking from deck lane through side gangway onto floating pontoon
+        const t = (p - outStart) / (outEnd - outStart);
+        veh.mesh.visible = true;
+        if (t < 0.35) {
+          const u = sstep(0, 0.35, t);
+          veh.mesh.position.set(veh.homeX + (bx - veh.homeX) * u, veh.deckY, veh.homeZ + (pierDir * 2.6 - veh.homeZ) * u);
+          veh.mesh.rotation.set(0, -pierDir * Math.PI * 0.35 * u, 0);
+        } else {
+          const u = sstep(0.35, 1, t);
+          const z = pierDir * (2.6 + u * 16.5);
+          const y = veh.deckY + (2.15 - veh.deckY) * clamp(u * 1.4, 0, 1);
+          veh.mesh.position.set(bx, y, z);
+          veh.mesh.rotation.set(0, -pierDir * Math.PI * (0.35 + 0.15 * Math.min(1, u * 3)), 0);
+        }
+      } else if (p < inStart) {
+        veh.mesh.visible = false;
+      } else {
+        // Boarding from floating pontoon across side gangway into deck lane
+        const t = (p - inStart) / (inEnd - inStart);
+        veh.mesh.visible = true;
+        if (t < 0.65) {
+          const u = sstep(0, 0.65, t);
+          const z = pierDir * (19.1 - u * 16.5);
+          const y = 2.15 + (veh.deckY - 2.15) * clamp((u - 0.3) * 1.5, 0, 1);
+          veh.mesh.position.set(bx, y, z);
+          veh.mesh.rotation.set(0, pierDir * Math.PI * (0.5 - 0.15 * Math.max(0, u - 0.65) / 0.35), 0);
+        } else {
+          const u = sstep(0.65, 1, t);
+          veh.mesh.position.set(bx + (veh.homeX - bx) * u, veh.deckY, pierDir * 2.6 + (veh.homeZ - pierDir * 2.6) * u);
+          veh.mesh.rotation.set(0, pierDir * Math.PI * 0.35 * (1 - u), 0);
+        }
+      }
     }
   }
   placeTows(v, tide) {
@@ -967,7 +1066,11 @@ export class Captains {
     if (v.mode === 'stopped') return { cls: 'col', text: 'Lying stopped after a collision · examining the damage' };
     if (v.mode === 'waiting') return { cls: '', text: `Waiting off ${v.dest.name} for the lock` };
     if (v.mode === 'berthed') {
-      if (v.type === 'ferry') return v.dwell <= 0 ? { cls: 'stand', text: `Waiting at the pier until the river is clear${v.waitFor ? ` of ${v.waitFor.short}` : ''} · Art. 29` } : { cls: '', text: 'Loading carts and passengers' };
+      if (v.type === 'ferry') {
+        if (v.dwell <= 0) return { cls: 'stand', text: `Waiting at the pier until the river is clear${v.waitFor ? ` of ${v.waitFor.short}` : ''} · Art. 29` };
+        const p = 1 - v.dwell / Math.max(1, v.dwellTotal || 60);
+        return { cls: '', text: p < 0.46 ? 'Disembarking carts and lorries' : 'Loading carts, lorries and passengers' };
+      }
       if (v.ready) return { cls: 'stand', text: `Ready to cast off for ${v.dest.name}, waiting for a clear river${v.waitFor ? ` (${v.waitFor.short})` : ''} · Art. 29` };
       return { cls: '', text: `Alongside ${v.dest.name}` };
     }
