@@ -148,10 +148,14 @@ export class UI {
     }
     // sluice flow arrows
     if (L.levelling) {
-      const toRiver = (L.level > tide) === (L.levelling < 0);
-      const xA = L.levelling > 0 ? (L.from === 'river' ? 223 : 97) : (L.from === 'river' ? 97 : 223);
+      const atInner = (L.levelling > 0) === (DOCK_LEVEL > tide);
+      const xA = atInner ? 223 : 97;
       h += `<text x="160" y="${Y(L.level) - 4}" font-size="9" text-anchor="middle" font-family="Barlow Condensed" fill="#1e2a36" letter-spacing="1">${L.levelling > 0 ? '▲ FILLING' : '▼ EMPTYING'}</text>`;
-      for (let k = 0; k < 3; k++) h += `<circle cx="${xA + (xA < 160 ? 1 : -1) * (6 + ((sim.rt * 30 + k * 12) % 36))}" cy="${bot - 6}" r="2" fill="#fff" opacity=".7"/>`;
+      for (let k = 0; k < 3; k++) {
+        const phase = (sim.rt * 30 + k * 12) % 36;
+        const off = L.levelling > 0 ? 6 + phase : 42 - phase;
+        h += `<circle cx="${xA + (xA < 160 ? 1 : -1) * off}" cy="${bot - 6}" r="2" fill="#fff" opacity=".7"/>`;
+      }
     }
     // vessel silhouette
     if (p) {
