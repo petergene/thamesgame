@@ -120,6 +120,12 @@ async function boot() {
     if (e.code === 'Slash' || e.key === '?') ui.open('help');
   });
   addEventListener('keyup', e => { keys[e.code] = false; });
+  addEventListener('blur', () => {
+    for (const k in keys) keys[k] = false;
+    holdT = false;
+    input.tl = false; input.tr = false; input.left = false; input.right = false;
+    $('bTime').classList.remove('on');
+  });
   const telegraphBell = () => { if (!audio.ctx || !audio.on) return; const c = audio.ctx, t = c.currentTime; for (let k = 0; k < 2; k++) { const o = c.createOscillator(), g = c.createGain(); o.frequency.value = 1320; o.connect(g); g.connect(audio.master); g.gain.setValueAtTime(0.06, t + k * 0.16); g.gain.exponentialRampToValueAtTime(0.001, t + k * 0.16 + 0.35); o.start(t + k * 0.16); o.stop(t + k * 0.16 + 0.4); } };
 
   // buttons
@@ -191,7 +197,7 @@ async function boot() {
     let s = { x: d.x, z: d.z, h: d.h };
     if (d.lock) s = { x: d.x - d.lock.dir[0] * p.L * 0.6, z: d.z - d.lock.dir[1] * p.L * 0.6, h: d.h };
     // keep clear of the bank
-    const f = (() => { for (let k = 0; k < 60; k++) for (const sgn of [1, -1]) { const nx = s.x + (-Math.sin(s.h)) * k * 6 * sgn, nz = s.z + Math.cos(s.h) * k * 6 * sgn; if (!sim.poseBlocked(nx, nz, s.h)) return { x: nx, z: nz, h: s.h }; } return s; })();
+    const f = (() => { for (let k = 0; k < 60; k++) for (const sgn of [1, -1]) { const nx = s.x + (-Math.sin(s.h)) * k * 6 * sgn, nz = s.z + Math.cos(s.h) * k * 6 * sgn; if (!sim.poseBlocked(nx, nz, s.h, true)) return { x: nx, z: nz, h: s.h }; } return s; })();
     breakTrack(p);
     Object.assign(p, { x: f.x, z: f.z, h: f.h, speed: 0, telegraph: 0 }); p.y = sim.waterLevelAt(f.x, f.z) ?? sim.tide; p.hint = -1;
     sim.t += secs; cam.h = f.h;
@@ -270,7 +276,7 @@ async function boot() {
     world.riverWater.position.y = tide;
     world.waterMat.uniforms.uTime.value = now / 1000;
     const L = lighting(sim.t);
-    shipT -= dt; if (shipT <= 0) { world.updateRiverShips(tide); shipT = 0.5; }
+    if (!ui.pausing) { shipT -= dt; if (shipT <= 0) { world.updateRiverShips(tide); shipT = 0.5; } }
     const p = sim.player;
 
     // camera
@@ -304,72 +310,74 @@ async function boot() {
     parts.mat.uniforms.uScale.value = innerHeight * 0.5 / Math.tan(camera.fov * Math.PI / 360) * renderer.getPixelRatio();
 
     // particles
-    const wind = [2.2, -0.8];
-    for (const e of smokeEm) {
-      let x, y, z;
-      if (e.ship) { const s = e.ship; x = s[0]; z = s[1]; y = (s[6] === 'r' ? tide : 0) + 20; if (Math.hypot(x - camera.position.x, z - camera.position.z) > 3000) continue; }
-      else { x = e.x; y = e.y; z = e.z; }
-      e.acc += dt * e.rate * (sim.hasten > 1 ? 1 : 1); while (e.acc > 1) { e.acc -= 1; parts.smoke(x, y, z, e.scale, 0.6); }
-    }
-    for (const a of sim.ai) {
-      if (a.type === 'barge' || a.mode === 'gone' || Math.random() > dt * 1.6) continue;
-      const off = a.type === 'steamer' ? -0.25 * a.L : a.type === 'ferry' ? (Math.random() < 0.5 ? 6 : -6) : -0.06 * a.L;
-      parts.smoke(a.x + Math.cos(a.h) * off, tide + (a.type === 'steamer' ? 16 : 10), a.z + Math.sin(a.h) * off, 0.8, 0.8);
-    }
-    // whistle signals (Art. 28): a white puff of steam at the whistle for each short blast
-    for (let i = sigFx.length - 1; i >= 0; i--) {
-      const sg = sigFx[i], t = sim.rt - sg.t0, a = sg.v;
-      if (t > sg.n * 1.9 + 1 || a.mode === 'gone') { sigFx.splice(i, 1); continue; }
-      const k = Math.floor(t / 1.9);
-      if (k < sg.n && t - k * 1.9 < 1.0 && Math.random() < dt * 30) {
-        const off = a.type === 'steamer' ? -0.21 * a.L : a.type === 'ferry' ? 4 : -0.02 * a.L;
-        parts.emit(a.x + Math.cos(a.h) * off, tide + a.air * 0.82, a.z + Math.sin(a.h) * off, (Math.random() - 0.5) * 0.8, 2.5, (Math.random() - 0.5) * 0.8, 1.1, 2.4, 2.2, 0.97, 0.97, 0.95, 0.8, 0);
+    if (!ui.pausing) {
+      const wind = [2.2, -0.8];
+      for (const e of smokeEm) {
+        let x, y, z;
+        if (e.ship) { const s = e.ship; x = s[0]; z = s[1]; y = (s[6] === 'r' ? tide : 0) + 20; if (Math.hypot(x - camera.position.x, z - camera.position.z) > 3000) continue; }
+        else { x = e.x; y = e.y; z = e.z; }
+        e.acc += dt * e.rate * (sim.hasten > 1 ? 1 : 1); while (e.acc > 1) { e.acc -= 1; parts.smoke(x, y, z, e.scale, 0.6); }
       }
-    }
-    if (p) {
-      const frac = Math.abs(p.speed) / p.vmax;
-      if (Math.random() < dt * (2 + frac * 6)) { const k = p.type === 'tug' ? -0.06 : p.type === 'coaster' ? -0.38 : -0.12; parts.smoke(p.x + Math.cos(p.h) * p.L * k, p.y + p.air * (p.type === 'liner' ? 0.62 : 0.55), p.z + Math.sin(p.h) * p.L * k, p.type === 'liner' ? 1.4 : 0.9, 0.85); }
-      if (frac > 0.08 && Math.random() < dt * 30 * frac) {
-        for (const s of [-1, 1]) { const bx = p.x + Math.cos(p.h) * p.L * 0.45 - Math.sin(p.h) * s * p.B * 0.4, bz = p.z + Math.sin(p.h) * p.L * 0.45 + Math.cos(p.h) * s * p.B * 0.4; parts.foam(bx, p.y, bz, 2 + frac * 3, 4, 0.5, -Math.sin(p.h) * s * 1.2, Math.cos(p.h) * s * 1.2); }
-        const sx = p.x - Math.cos(p.h) * p.L * 0.5, sz = p.z - Math.sin(p.h) * p.L * 0.5; parts.foam(sx, p.y, sz, p.B * 0.5, 7, 0.45);
-      }
-    }
-    let sluiceNear = 0;
-    for (const Lk of sim.locks) if (Lk.levelling) {
-      const near = Lk.levelTarget && Math.abs(Lk.levelTarget() - Lk.level) > 0.03;
-      if (!near) continue;
-      const atInner = (Lk.levelling > 0) === (DOCK_LEVEL > sim.tide);
-      const G = atInner ? Lk.g2 : Lk.g1; const inward = atInner ? -1 : 1;
-      if (Math.random() < dt * 25) { const lat = (Math.random() - 0.5) * Lk.width * 0.8; parts.foam(G[0] + Lk.dir[0] * inward * 4 + Lk.n[0] * lat, Lk.level, G[1] + Lk.dir[1] * inward * 4 + Lk.n[1] * lat, 3, 3, 0.7, Lk.dir[0] * inward * 3, Lk.dir[1] * inward * 3); }
-      if (p) sluiceNear = Math.max(sluiceNear, 1 - Math.min(1, Math.hypot(G[0] - p.x, G[1] - p.z) / 400));
-    }
-    parts.update(dt, wind, (x, z) => sim.waterLevelAt(x, z));
-    trackT -= dt;
-    if (tracksOn && trackT <= 0) {
-      trackT = 0.3;
-      const lists = [];
-      const cx = camera.position.x, cz = camera.position.z;
-      for (const a of sim.ai) if (a.track && a.mode !== 'gone') lists.push({ pts: a.track, head: headOf(a), width: a.type === 'ferry' ? 1.8 : 2.4, color: a.type === 'ferry' ? trackFerry : trackCream, max: a.type === 'ferry' ? 60 : 200, alt: ALT });
-      if (p && p.track) lists.push({ pts: p.track, head: headOf(p), width: 3.2, color: trackRed, max: 260 });
-      ribbons.update(lists, (x, z) => sim.waterLevelAt(x, z));
-      // where each nearby craft means to go, and the manoeuvre she is making to keep clear
-      const cl = [];
       for (const a of sim.ai) {
-        if (a.mode !== 'underway' || !a.R || Math.hypot(a.x - cx, a.z - cz) > 1800) continue;
-        const R = a.R, pts = [];
-        for (let i = a.ri + 1; i < Math.min(R.n, a.ri + 80); i++) pts.push([R.x[i], R.z[i], R.c[i]]);
-        cl.push({ pts, width: 1.7, color: planCol, max: 80, dash: [6, 0.32], fade: 0.6, lift: 0.4 });
-        if (a.cmd.kind !== 'plan' && a.tr) {
-          const T = a.tr.cur, q = []; let dd = 0, lx = a.x, lz = a.z; q.push([lx, lz, 0]);
-          for (let j = 1; j < T.length / 4; j++) { const x = T[4 * j] - T[4 * j + 2] * a.cOff, z = T[4 * j + 1] - T[4 * j + 3] * a.cOff; dd += Math.hypot(x - lx, z - lz); lx = x; lz = z; q.push([x, z, dd]); }
-          cl.push({ pts: q, width: 2.6, color: amber, max: 20, dash: [11, 0.62], fade: 0.9, lift: 0.5 });
+        if (a.type === 'barge' || a.mode === 'gone' || Math.random() > dt * 1.6) continue;
+        const off = a.type === 'steamer' ? -0.25 * a.L : a.type === 'ferry' ? (Math.random() < 0.5 ? 6 : -6) : -0.06 * a.L;
+        parts.smoke(a.x + Math.cos(a.h) * off, tide + (a.type === 'steamer' ? 16 : 10), a.z + Math.sin(a.h) * off, 0.8, 0.8);
+      }
+      // whistle signals (Art. 28): a white puff of steam at the whistle for each short blast
+      for (let i = sigFx.length - 1; i >= 0; i--) {
+        const sg = sigFx[i], t = sim.rt - sg.t0, a = sg.v;
+        if (t > sg.n * 1.9 + 1 || a.mode === 'gone') { sigFx.splice(i, 1); continue; }
+        const k = Math.floor(t / 1.9);
+        if (k < sg.n && t - k * 1.9 < 1.0 && Math.random() < dt * 30) {
+          const off = a.type === 'steamer' ? -0.21 * a.L : a.type === 'ferry' ? 4 : -0.02 * a.L;
+          parts.emit(a.x + Math.cos(a.h) * off, tide + a.air * 0.82, a.z + Math.sin(a.h) * off, (Math.random() - 0.5) * 0.8, 2.5, (Math.random() - 0.5) * 0.8, 1.1, 2.4, 2.2, 0.97, 0.97, 0.95, 0.8, 0);
         }
       }
-      courses.update(cl, (x, z) => sim.waterLevelAt(x, z));
+      if (p) {
+        const frac = Math.abs(p.speed) / p.vmax;
+        if (Math.random() < dt * (2 + frac * 6)) { const k = p.type === 'tug' ? -0.06 : p.type === 'coaster' ? -0.38 : -0.12; parts.smoke(p.x + Math.cos(p.h) * p.L * k, p.y + p.air * (p.type === 'liner' ? 0.62 : 0.55), p.z + Math.sin(p.h) * p.L * k, p.type === 'liner' ? 1.4 : 0.9, 0.85); }
+        if (frac > 0.08 && Math.random() < dt * 30 * frac) {
+          for (const s of [-1, 1]) { const bx = p.x + Math.cos(p.h) * p.L * 0.45 - Math.sin(p.h) * s * p.B * 0.4, bz = p.z + Math.sin(p.h) * p.L * 0.45 + Math.cos(p.h) * s * p.B * 0.4; parts.foam(bx, p.y, bz, 2 + frac * 3, 4, 0.5, -Math.sin(p.h) * s * 1.2, Math.cos(p.h) * s * 1.2); }
+          const sx = p.x - Math.cos(p.h) * p.L * 0.5, sz = p.z - Math.sin(p.h) * p.L * 0.5; parts.foam(sx, p.y, sz, p.B * 0.5, 7, 0.45);
+        }
+      }
+      let sluiceNear = 0;
+      for (const Lk of sim.locks) if (Lk.levelling) {
+        const near = Lk.levelTarget && Math.abs(Lk.levelTarget() - Lk.level) > 0.03;
+        if (!near) continue;
+        const atInner = (Lk.levelling > 0) === (DOCK_LEVEL > sim.tide);
+        const G = atInner ? Lk.g2 : Lk.g1; const inward = atInner ? -1 : 1;
+        if (Math.random() < dt * 25) { const lat = (Math.random() - 0.5) * Lk.width * 0.8; parts.foam(G[0] + Lk.dir[0] * inward * 4 + Lk.n[0] * lat, Lk.level, G[1] + Lk.dir[1] * inward * 4 + Lk.n[1] * lat, 3, 3, 0.7, Lk.dir[0] * inward * 3, Lk.dir[1] * inward * 3); }
+        if (p) sluiceNear = Math.max(sluiceNear, 1 - Math.min(1, Math.hypot(G[0] - p.x, G[1] - p.z) / 400));
+      }
+      parts.update(dt, wind, (x, z) => sim.waterLevelAt(x, z));
+      trackT -= dt;
+      if (tracksOn && trackT <= 0) {
+        trackT = 0.3;
+        const lists = [];
+        const cx = camera.position.x, cz = camera.position.z;
+        for (const a of sim.ai) if (a.track && a.mode !== 'gone') lists.push({ pts: a.track, head: headOf(a), width: a.type === 'ferry' ? 1.8 : 2.4, color: a.type === 'ferry' ? trackFerry : trackCream, max: a.type === 'ferry' ? 60 : 200, alt: ALT });
+        if (p && p.track) lists.push({ pts: p.track, head: headOf(p), width: 3.2, color: trackRed, max: 260 });
+        ribbons.update(lists, (x, z) => sim.waterLevelAt(x, z));
+        // where each nearby craft means to go, and the manoeuvre she is making to keep clear
+        const cl = [];
+        for (const a of sim.ai) {
+          if (a.mode !== 'underway' || !a.R || Math.hypot(a.x - cx, a.z - cz) > 1800) continue;
+          const R = a.R, pts = [];
+          for (let i = a.ri + 1; i < Math.min(R.n, a.ri + 80); i++) pts.push([R.x[i], R.z[i], R.c[i]]);
+          cl.push({ pts, width: 1.7, color: planCol, max: 80, dash: [6, 0.32], fade: 0.6, lift: 0.4 });
+          if (a.cmd.kind !== 'plan' && a.tr) {
+            const T = a.tr.cur, q = []; let dd = 0, lx = a.x, lz = a.z; q.push([lx, lz, 0]);
+            for (let j = 1; j < T.length / 4; j++) { const x = T[4 * j] - T[4 * j + 2] * a.cOff, z = T[4 * j + 1] - T[4 * j + 3] * a.cOff; dd += Math.hypot(x - lx, z - lz); lx = x; lz = z; q.push([x, z, dd]); }
+            cl.push({ pts: q, width: 2.6, color: amber, max: 20, dash: [11, 0.62], fade: 0.9, lift: 0.5 });
+          }
+        }
+        courses.update(cl, (x, z) => sim.waterLevelAt(x, z));
+      }
+      audio.sluiceLevel(sluiceNear);
+      if (p) audio.engine(Math.abs(p.speed) / p.vmax);
+      ambT -= dt; if (ambT < 0) { ambT = 6 + Math.random() * 14; Math.random() < 0.55 ? audio.gull() : audio.distantHorn(); }
     }
-    audio.sluiceLevel(sluiceNear);
-    if (p) audio.engine(Math.abs(p.speed) / p.vmax);
-    ambT -= dt; if (ambT < 0) { ambT = 6 + Math.random() * 14; Math.random() < 0.55 ? audio.gull() : audio.distantHorn(); }
 
     // HUD & prompts
     hudT -= dt;

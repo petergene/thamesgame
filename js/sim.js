@@ -500,6 +500,7 @@ export class Sim {
 
   // ---------------------------------------------------------- river traffic: see captains.js
   update(dt, input) {
+    if (dt <= 0) return;
     this.rt = (this.rt || 0) + dt;                 // real seconds (animation)
     const sdt = dt * this.hasten;                  // simulation seconds
     this.st = (this.st || 0) + sdt;
