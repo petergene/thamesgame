@@ -132,7 +132,7 @@ async function boot() {
   const telegraphBell = () => { if (!audio.ctx || !audio.on) return; const c = audio.ctx, t = c.currentTime; for (let k = 0; k < 2; k++) { const o = c.createOscillator(), g = c.createGain(); o.frequency.value = 1320; o.connect(g); g.connect(audio.master); g.gain.setValueAtTime(0.06, t + k * 0.16); g.gain.exponentialRampToValueAtTime(0.001, t + k * 0.16 + 0.35); o.start(t + k * 0.16); o.stop(t + k * 0.16 + 0.4); } };
 
   // buttons
-  $('bChart').onclick = () => ui.open('chart'); $('bLog').onclick = () => ui.open('log'); $('bHelp').onclick = () => ui.open('help');
+  $('bChart').onclick = () => ui.open('chart'); $('bLog').onclick = () => ui.open('log'); $('bHelp').onclick = () => ui.open('help'); $('bUpdates').onclick = () => ui.open('updates');
   $('bCam').onclick = () => cycleCam();
   $('bTracks').onclick = () => setTracks(!tracksOn);
   $('bSound').onclick = () => { audio.start(); audio.setOn(!audio.on); $('bSound').textContent = audio.on ? 'Sound on' : 'Sound off'; };
