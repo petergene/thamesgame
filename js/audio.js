@@ -1,6 +1,6 @@
 // Small WebAudio soundscape: water, engine, steam whistle, sluices, bells.
 export class Audio {
-  constructor() { this.ctx = null; this.on = true; }
+  constructor() { this.ctx = null; this.on = true; this.paused = false; this._susTimer = null; }
   start() {
     if (this.ctx) return; try { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
     const c = this.ctx; this.master = c.createGain(); this.master.gain.value = 0.7; this.master.connect(c.destination);
@@ -30,8 +30,49 @@ export class Audio {
     this.mtbExh.connect(this.mtbExhBp); this.mtbExhBp.connect(this.mtbExhGain); this.mtbExhGain.connect(this.master);
     this.mtbExh.start();
     this.setOn(this.on);
+    if (this.paused) this.setPaused(true, true);
   }
-  setOn(v) { this.on = v; if (this.master) this.master.gain.setTargetAtTime(v ? 0.7 : 0, this.ctx.currentTime, 0.1); }
+  setOn(v) {
+    this.on = v;
+    if (this.master && !this.paused) {
+      const t = this.ctx.currentTime;
+      this.master.gain.cancelScheduledValues(t);
+      this.master.gain.setValueAtTime(this.master.gain.value, t);
+      this.master.gain.setTargetAtTime(v ? 0.7 : 0, t, 0.1);
+    }
+  }
+  setPaused(v, force = false) {
+    v = !!v;
+    if (!force && this.paused === v) return;
+    this.paused = v;
+    if (!this.ctx) return;
+    clearTimeout(this._susTimer);
+    if (v) {
+      if (this.master) {
+        const t = this.ctx.currentTime;
+        this.master.gain.cancelScheduledValues(t);
+        this.master.gain.setValueAtTime(this.master.gain.value, t);
+        this.master.gain.setTargetAtTime(0, t, 0.025);
+      }
+      if (this.ctx.state === 'running') {
+        this._susTimer = setTimeout(() => {
+          if (this.paused && this.ctx && this.ctx.state === 'running') {
+            this.ctx.suspend().catch(() => {});
+          }
+        }, 140);
+      }
+    } else {
+      if (this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+      if (this.master) {
+        const t = this.ctx.currentTime;
+        this.master.gain.cancelScheduledValues(t);
+        this.master.gain.setValueAtTime(this.master.gain.value, t);
+        this.master.gain.setTargetAtTime(this.on ? 0.7 : 0, t, 0.04);
+      }
+    }
+  }
   engine(frac, type) {
     if (!this.ctx) return; const t = this.ctx.currentTime;
     const f = Math.max(0, Math.min(1, frac || 0));

@@ -138,6 +138,13 @@ button{font-family:var(--cond);cursor:pointer}
 .logItem .cap{font-size:10.5px}
 #touch{position:fixed;inset:0;pointer-events:none;display:none;z-index:25}
 #touch button{pointer-events:auto;position:absolute;width:62px;height:62px;border-radius:50%;border:1px solid rgba(30,42,54,.6);background:rgba(239,230,209,.82);font-size:22px;color:var(--ink)}
+@media (min-width:821px) and (max-width:1040px){
+  #tl{padding:8px 10px;min-width:0}
+  #tr{padding:7px 9px;gap:8px}
+  #telegraph{width:88px;height:88px} #compass{width:54px;height:54px}
+  #where{min-width:0;padding:5px 12px;max-width:calc(100vw - 530px)}
+  #where .a{font-size:17px} #where .b{font-size:12px}
+}
 @media (max-width:820px){
   #tl{left:8px;top:8px;padding:6px 9px;min-width:0}
   #tl .title,#tl .date{display:none}
@@ -153,7 +160,7 @@ button{font-family:var(--cond);cursor:pointer}
   #bar button{padding:4px 7px;font-size:10.5px;letter-spacing:.05em} #bar .k{display:none}
   #tl{max-width:48vw}
   #mini{display:none}
-  #panel{top:170px;left:8px;right:8px;width:auto;max-height:calc(100vh - 404px);padding:9px 11px}
+  #panel{top:162px;left:8px;right:8px;width:auto;max-height:calc(100vh - 442px);padding:9px 11px}
   #panel h3{font-size:17px} #steps{font-size:13.5px} #msgs{font-size:13.5px}
   #prompt{bottom:200px;font-size:14px;padding:6px 10px;max-width:94vw}
   #toasts{top:170px}
@@ -163,6 +170,14 @@ button{font-family:var(--cond);cursor:pointer}
   .keys{columns:1}
   #intro h1{font-size:34px} #intro .lede{font-size:16px}
   #intro .card{padding:18px 18px}
+}
+@media (max-width:380px){
+  #tl{padding:5px 7px;max-width:45vw}
+  #clock{font-size:19px}
+  #tide{gap:4px} #tideText{font-size:10px}
+  #tr{padding:4px 5px;gap:4px}
+  #telegraph{width:64px;height:64px} #compass{width:40px;height:40px}
+  #speed{font-size:17px}
 }
 #tLeft{left:12px;bottom:16px}#tRight{left:84px;bottom:16px}
 #tUp{right:12px;bottom:84px}#tDown{right:12px;bottom:16px}

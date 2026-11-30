@@ -613,15 +613,46 @@ export class Captains {
   minSep(A, a, B, b, KK = K) {
     let best = 1e9, bk = 0;
     const mA = 12 + 0.12 * (a.Lf + b.Lf), mC = 11 + 0.35 * (a.Bf + b.Bf);
-    for (let k = 0; k <= KK; k++) {
-      const i = 4 * k, dx = B[i] - A[i], dz = B[i + 1] - A[i + 1];
-      if (dx * dx + dz * dz > 360000) continue;
-      const ca = A[i + 2], sa = A[i + 3], cb = B[i + 2], sb = B[i + 3];
+    const evalSep = (dx, dz, ca, sa, cb, sb) => {
       const al = dx * ca + dz * sa, ac = -dx * sa + dz * ca;
       const ct = Math.abs(ca * cb + sa * sb), st = Math.abs(ca * sb - sa * cb);
       const eA = a.Lf / 2 + b.Lf / 2 * ct + b.Bf / 2 * st + mA, eC = a.Bf / 2 + b.Lf / 2 * st + b.Bf / 2 * ct + mC;
-      const q = (al / eA) ** 2 + (ac / eC) ** 2;
-      if (q < best) { best = q; bk = k; }
+      return (al / eA) ** 2 + (ac / eC) ** 2;
+    };
+    for (let k = 0; k <= KK; k++) {
+      const i = 4 * k, dx = B[i] - A[i], dz = B[i + 1] - A[i + 1];
+      if (dx * dx + dz * dz <= 360000) {
+        const q = evalSep(dx, dz, A[i + 2], A[i + 3], B[i + 2], B[i + 3]);
+        if (q < best) { best = q; bk = k; }
+      }
+      if (k < KK) {
+        const j = i + 4;
+        const dvx = (B[j] - A[j]) - dx, dvz = (B[j + 1] - A[j + 1]) - dz;
+        const dv2 = dvx * dvx + dvz * dvz;
+        if (dv2 > 1e-6) {
+          let ca = A[i + 2] + A[j + 2], sa = A[i + 3] + A[j + 3];
+          const la = Math.hypot(ca, sa); if (la > 1e-6) { ca /= la; sa /= la; } else { ca = A[i + 2]; sa = A[i + 3]; }
+          let cb = B[i + 2] + B[j + 2], sb = B[i + 3] + B[j + 3];
+          const lb = Math.hypot(cb, sb); if (lb > 1e-6) { cb /= lb; sb /= lb; } else { cb = B[i + 2]; sb = B[i + 3]; }
+          const ct = Math.abs(ca * cb + sa * sb), st = Math.abs(ca * sb - sa * cb);
+          const eA = a.Lf / 2 + b.Lf / 2 * ct + b.Bf / 2 * st + mA, eC = a.Bf / 2 + b.Lf / 2 * st + b.Bf / 2 * ct + mC;
+          const p0 = (dx * ca + dz * sa) / eA, dp = (dvx * ca + dvz * sa) / eA;
+          const r0 = (-dx * sa + dz * ca) / eC, dr = (-dvx * sa + dvz * ca) / eC;
+          const denom = dp * dp + dr * dr;
+          const u = denom > 1e-9 ? -(p0 * dp + r0 * dr) / denom : -(dx * dvx + dz * dvz) / dv2;
+          if (u > 0 && u < 1) {
+            const dxu = dx + dvx * u, dzu = dz + dvz * u;
+            if (dxu * dxu + dzu * dzu <= 360000) {
+              let cau = A[i + 2] + (A[j + 2] - A[i + 2]) * u, sau = A[i + 3] + (A[j + 3] - A[i + 3]) * u;
+              const lau = Math.hypot(cau, sau); if (lau > 1e-6) { cau /= lau; sau /= lau; } else { cau = ca; sau = sa; }
+              let cbu = B[i + 2] + (B[j + 2] - B[i + 2]) * u, sbu = B[i + 3] + (B[j + 3] - B[i + 3]) * u;
+              const lbu = Math.hypot(cbu, sbu); if (lbu > 1e-6) { cbu /= lbu; sbu /= lbu; } else { cbu = cb; sbu = sb; }
+              const q = evalSep(dxu, dzu, cau, sau, cbu, sbu);
+              if (q < best) { best = q; bk = k + u; }
+            }
+          }
+        }
+      }
     }
     this._sep = Math.sqrt(best); this._k = bk;
     return this._sep;
@@ -756,8 +787,15 @@ export class Captains {
         if (s < 1.4) { const urg = 1 + (K - k) / K; c += (40 * (1.4 - s) ** 2 + (s < 1 ? 60 * (1 - s) + 25 : 0)) * urg; }
         const e = v.encs.get(o.id);
         if (e && e.role === 'give' && (e.code === 'crossing' || e.code === 'steam-give') && s < 1.8) { // Art. 22: do not cross ahead
-          const i = 4 * k, rx = this.candT[i] - To.cur[i], rz = this.candT[i + 1] - To.cur[i + 1];
-          if (rx * To.cur[i + 2] + rz * To.cur[i + 3] > 0) c += 1.6;
+          const kf = Math.min(K - 1, Math.floor(k)), ku = k - kf, i0 = 4 * kf, i1 = i0 + 4;
+          const ax = this.candT[i0] + (this.candT[i1] - this.candT[i0]) * ku;
+          const az = this.candT[i0 + 1] + (this.candT[i1 + 1] - this.candT[i0 + 1]) * ku;
+          const bx = To.cur[i0] + (To.cur[i1] - To.cur[i0]) * ku;
+          const bz = To.cur[i0 + 1] + (To.cur[i1 + 1] - To.cur[i0 + 1]) * ku;
+          const bcx = To.cur[i0 + 2] + (To.cur[i1 + 2] - To.cur[i0 + 2]) * ku;
+          const bcz = To.cur[i0 + 3] + (To.cur[i1 + 3] - To.cur[i0 + 3]) * ku;
+          const rx = ax - bx, rz = az - bz;
+          if (rx * bcx + rz * bcz > 0) c += 1.6;
         }
       }
       c += Math.abs(dT - base) / 45 + (1 - Math.max(0, f)) * (overtaking ? 5 : 2.4) + (f <= 0 ? 1.2 : 0) + (f < 0 ? 2 : 0) + (flip ? 0.8 : 0);

@@ -64,6 +64,9 @@ async function boot() {
 
   const audio = new Audio();
   const ui = new UI(W, audio);
+  const _open = ui.open.bind(ui), _close = ui.closeOverlays.bind(ui);
+  ui.open = id => { _open(id); audio.setPaused(ui.pausing); };
+  ui.closeOverlays = () => { _close(); audio.setPaused(ui.pausing); };
   const sim = new Sim(W, world, scene, { water: world.waterMat, ship: shipMat }, tb, lb, ui);
   ui.sim(sim);
   const cap = new Captains(sim, scene, shipMat, ui);
@@ -274,6 +277,7 @@ async function boot() {
     requestAnimationFrame(loop);
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
     sim.hasten = (keys['KeyT'] || holdT) && !ui.pausing ? 12 : 1;
+    audio.setPaused(ui.pausing);
     input.left = keys['KeyA'] || keys['ArrowLeft'] || input.tl; input.right = keys['KeyD'] || keys['ArrowRight'] || input.tr;
     cap.cam.x = camera.position.x; cap.cam.z = camera.position.z;
     sim.update(ui.pausing ? 0 : dt, input);
