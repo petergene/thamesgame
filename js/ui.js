@@ -1,7 +1,7 @@
 // HUD, panels, chart, minimap, logbook and labels.
 import * as THREE from 'three';
 import { VERSION, UPDATES } from './updates.js';
-import { fmtTime, ftin, tideAt, FT, TIME_SCALE } from './sim.js';
+import { fmtTime, ftin, tideAt, FT } from './sim.js';
 import { engToSector } from './particulars.js';
 import { DOCK_LEVEL, QUAY } from './world.js';
 
@@ -82,7 +82,9 @@ export class UI {
   hud(sim, p) {
     const t = sim.t, tide = sim.tide, rising = tideAt(t + 300) > tide;
     $('clock').firstChild.nodeValue = fmtTime(t);
-    $('rate').textContent = `×${TIME_SCALE * sim.hasten}`;
+    $('rate').textContent = `×${sim.clockRate}`;
+    $('bRealtime')?.classList.toggle('on', !!sim.realtime);
+    $('bRealtime')?.setAttribute('aria-pressed', String(!!sim.realtime));
     const below = DOCK_LEVEL - tide;
     $('tideText').innerHTML = `Tide <b>${below > 0.05 ? ftin(below) + '</b> below' : below < -0.05 ? ftin(-below) + '</b> above' : '</b>at'} <abbr title="Trinity High Water">T.H.W.</abbr><br><i>${rising ? 'Flood — rising' : 'Ebb — falling'}</i>`;
     // gauge
@@ -372,7 +374,7 @@ export class UI {
       const tide = this.S.tide, below = DOCK_LEVEL - tide, rising = tideAt(this.S.t + 300) > tide;
       const kn = Math.abs(p.speed) / 3.0 / 0.5144, cap = this.S.cap;
       const rr = cap ? ` · ${cap.list.filter(a => a.mode === 'underway').length} craft under way, ${cap.stats.enc} encounters · rule of the road ${cap.stats.ms.toFixed(2)} ms a frame` : '';
-      $('chartStatus').textContent = `${fmtTime(this.S.t)} · tide ${below > 0.05 ? ftin(below) + ' below' : below < -0.05 ? ftin(-below) + ' above' : 'at'} T.H.W., ${rising ? 'flood' : 'ebb'} · ${kn.toFixed(1)} kn, ${ORDERS[p.telegraph + 3].toLowerCase()}${this.S.hasten > 1 ? ' · time hastened' : ''}${rr}`;
+      $('chartStatus').textContent = `${fmtTime(this.S.t)} · tide ${below > 0.05 ? ftin(below) + ' below' : below < -0.05 ? ftin(-below) + ' above' : 'at'} T.H.W., ${rising ? 'flood' : 'ebb'} · ${kn.toFixed(1)} kn, ${ORDERS[p.telegraph + 3].toLowerCase()}${this.S.realtime ? ' · real time (1×)' : ''}${this.S.hasten > 1 ? ' · time hastened' : ''}${rr}`;
     }
     if (!cv._wired) {
       cv._wired = true;
