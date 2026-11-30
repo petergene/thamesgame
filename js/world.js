@@ -1,6 +1,6 @@
 // Static world construction: land, quay walls, river bed, water, buildings, cranes, moored shipping.
 import * as THREE from 'three';
-import { GB, makeByType, NOMINAL, DRAFT } from './ships.js';
+import { GB, makeByType, NOMINAL, DRAFT, ROYAL_DOCKS_LIVERIES } from './ships.js';
 import { mergeGeometries } from './BufferGeometryUtils.js';
 
 export const QUAY = 1.8;        // quay coping height above THW (m)
@@ -48,6 +48,14 @@ export function rectPts(cx, cz, L, B, ang, pad = 0) {
 export function segRect(a, b, w) {
   const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz), ux = dx / L, uz = dz / L, nx = -uz * w / 2, nz = ux * w / 2;
   return [[a[0] + nx, a[1] + nz], [b[0] + nx, b[1] + nz], [b[0] - nx, b[1] - nz], [a[0] - nx, a[1] - nz]];
+}
+function pointInPoly(x, z, poly) {
+  let ins = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i], b = poly[j];
+    if ((a[1] > z) !== (b[1] > z) && x < (b[0] - a[0]) * (z - a[1]) / (b[1] - a[1]) + a[0]) ins = !ins;
+  }
+  return ins;
 }
 
 // ---------------------------------------------------------------- textures
@@ -554,20 +562,30 @@ export function buildWorld(W, scene, state) {
   // moored shipping
   const shipMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide });
   out.shipMat = shipMat;
+  const royPolys = (W.docks || []).filter(d => d.sys === 'roy').map(d => d.poly);
+  const inRoyalDocks = (x, z) => royPolys.some(poly => pointInPoly(x, z, poly));
   const groups = new Map();
   const VAR = { liner: 5, tramp: 4, coaster: 3, collier: 2, lighter: 3, tug: 3 };
+  let royLinerIdx = 0;
   W.ships.forEach((s, i) => {
-    const t = s[3], v = (i * 7 + 3) % (VAR[t] || 1);
-    const key = `${t}|${v}|${s[6]}`;
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(s);
+    const t = s[3], where = s[6];
+    let key, v = (i * 7 + 3) % (VAR[t] || 1), livery = null;
+    if (t === 'liner' && ROYAL_DOCKS_LIVERIES?.length && inRoyalDocks(s[0], s[1])) {
+      const livIdx = royLinerIdx++ % ROYAL_DOCKS_LIVERIES.length;
+      livery = ROYAL_DOCKS_LIVERIES[livIdx];
+      const liveryKey = livery.key ?? livery.id ?? livIdx;
+      key = `liner|roy|${liveryKey}|${where}`;
+    } else {
+      key = `${t}|${v}|${where}`;
+    }
+    if (!groups.has(key)) groups.set(key, { t, v, where, livery, list: [] });
+    groups.get(key).list.push(s);
     // static obstacle
     grid.poly(rectPts(s[0], s[1], s[4], s[5], s[2], 0.5), k => { grid.block[k] = 1; });
   });
   out.riverShips = [];
-  for (const [key, list] of groups) {
-    const [t, v, where] = key.split('|');
-    const geo = makeByType(t, +v);
+  for (const { t, v, where, livery, list } of groups.values()) {
+    const geo = livery ? makeByType(t, 0, null, { livery }) : makeByType(t, v);
     const im = new THREE.InstancedMesh(geo, shipMat, list.length);
     const [L0, B0] = NOMINAL[t];
     list.forEach((s, i) => {

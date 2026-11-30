@@ -327,14 +327,184 @@ export const FUNNELS = [
   { body: 0xd8d2c2, top: 0x151515, band: 0x2a4a7a },    // white, blue band
 ];
 
+// Curated 1938 Royal Docks shipping-line liveries (applied at load time to sys === 'roy' liners)
+export const ROYAL_DOCKS_LIVERIES = [
+  {
+    key: 'po',
+    name: 'P&O',
+    hull: HULLBLACK,
+    funnel: {
+      top: 0x18181a,
+      bands: [
+        { yFrac: 0.00, hFrac: 1.00, color: 0x18181a },
+      ],
+    },
+  },
+  {
+    key: 'union_castle',
+    name: 'Union-Castle Line',
+    hull: 0x8a8f9b, // lavender-grey hull
+    funnel: {
+      top: 0x151515,
+      bands: [
+        { yFrac: 0.00, hFrac: 0.76, color: 0xc63626 }, // vermilion-red
+        { yFrac: 0.76, hFrac: 0.24, color: 0x151515, rScale: 1.02 },
+      ],
+    },
+  },
+  {
+    key: 'shaw_savill',
+    name: 'Shaw Savill & Albion',
+    hull: HULLBLACK,
+    funnel: {
+      top: 0x151515,
+      bands: [
+        { yFrac: 0.00, hFrac: 0.72, color: 0xd0a04c }, // ochre-buff
+        { yFrac: 0.72, hFrac: 0.28, color: 0x151515, rScale: 1.02 }, // deep black top
+      ],
+    },
+  },
+  {
+    key: 'nzsc',
+    name: 'New Zealand Shipping Co.',
+    hull: HULLBLACK,
+    funnel: {
+      top: 0x222222,
+      bands: [
+        { yFrac: 0.00, hFrac: 1.00, color: 0xd8ae56 }, // plain yellow-buff
+      ],
+    },
+  },
+  {
+    key: 'port_line',
+    name: 'Port Line',
+    hull: 0x464c52, // slate-grey hull
+    funnel: {
+      top: 0x151515,
+      bands: [
+        { yFrac: 0.00, hFrac: 0.52, color: 0xb63022 }, // red
+        { yFrac: 0.52, hFrac: 0.05, color: 0x151515 }, // narrow black ring 1
+        { yFrac: 0.57, hFrac: 0.06, color: 0xb63022 },
+        { yFrac: 0.63, hFrac: 0.05, color: 0x151515 }, // narrow black ring 2
+        { yFrac: 0.68, hFrac: 0.08, color: 0xb63022 },
+        { yFrac: 0.76, hFrac: 0.24, color: 0x151515, rScale: 1.02 }, // black top
+      ],
+    },
+  },
+  {
+    key: 'blue_funnel',
+    name: 'Blue Funnel Line',
+    hull: HULLBLACK,
+    funnel: {
+      top: 0x151515,
+      bands: [
+        { yFrac: 0.00, hFrac: 0.72, color: 0x386aa4 }, // Holt's blue
+        { yFrac: 0.72, hFrac: 0.28, color: 0x151515, rScale: 1.02 }, // deep black top
+      ],
+    },
+  },
+  {
+    key: 'glen_line',
+    name: 'Glen Line',
+    hull: HULLBLACK,
+    funnel: {
+      top: 0x151515,
+      bands: [
+        { yFrac: 0.00, hFrac: 0.74, color: 0xa42820 }, // crimson-red
+        { yFrac: 0.74, hFrac: 0.26, color: 0x151515, rScale: 1.02 },
+      ],
+    },
+  },
+  {
+    key: 'royal_mail',
+    name: 'Royal Mail Lines',
+    hull: HULLBLACK,
+    funnel: {
+      top: 0x222222,
+      bands: [
+        { yFrac: 0.00, hFrac: 1.00, color: 0xd8b472 }, // plain pale buff
+      ],
+    },
+  },
+  {
+    key: 'british_india',
+    name: 'British India S.N. Co.',
+    hull: HULLBLACK,
+    funnel: {
+      top: 0x18181a,
+      bands: [
+        { yFrac: 0.00, hFrac: 0.52, color: 0x18181a }, // black
+        { yFrac: 0.52, hFrac: 0.06, color: 0xe8e4d8 }, // white band 1
+        { yFrac: 0.58, hFrac: 0.06, color: 0x18181a },
+        { yFrac: 0.64, hFrac: 0.06, color: 0xe8e4d8 }, // white band 2
+        { yFrac: 0.70, hFrac: 0.30, color: 0x18181a, rScale: 1.02 }, // black top
+      ],
+    },
+  },
+  {
+    key: 'ellerman_city',
+    name: 'Ellerman / City Line',
+    hull: 0x44494f, // dark slate-grey hull
+    funnel: {
+      top: 0x151515,
+      bands: [
+        { yFrac: 0.00, hFrac: 0.60, color: 0xcfa056 }, // buff
+        { yFrac: 0.60, hFrac: 0.12, color: 0xe8e4d8 }, // white band
+        { yFrac: 0.72, hFrac: 0.28, color: 0x151515, rScale: 1.02 }, // black top
+      ],
+    },
+  },
+  {
+    key: 'clan_line',
+    name: 'Clan Line',
+    hull: HULLBLACK,
+    funnel: {
+      top: 0x18181a,
+      bands: [
+        { yFrac: 0.00, hFrac: 0.48, color: 0x18181a }, // black
+        { yFrac: 0.48, hFrac: 0.08, color: 0xb82e22 }, // red band 1
+        { yFrac: 0.56, hFrac: 0.07, color: 0x18181a },
+        { yFrac: 0.63, hFrac: 0.08, color: 0xb82e22 }, // red band 2
+        { yFrac: 0.71, hFrac: 0.29, color: 0x18181a, rScale: 1.02 }, // black top
+      ],
+    },
+  },
+];
+
 // ---------------------------------------------------------------- shared detail builders
 function funnel(g, x, y0, h, rx, rz, F, rake = 0.1) {
-  const segH = h;
-  g.add(new THREE.CylinderGeometry(rx, rx, segH * 0.78, 12), F.body, [x, y0 + segH * 0.39, 0], [0, 0, rake], [1, 1, rz / rx]);
-  g.add(new THREE.CylinderGeometry(rx * 1.02, rx * 1.02, segH * 0.22, 12), F.top, [x - Math.sin(rake) * segH * 0.89, y0 + segH * 0.89, 0], [0, 0, rake], [1, 1, rz / rx]);
-  if (F.band) g.add(new THREE.CylinderGeometry(rx * 1.03, rx * 1.03, segH * 0.08, 12), F.band, [x - Math.sin(rake) * segH * 0.62, y0 + segH * 0.62, 0], [0, 0, rake], [1, 1, rz / rx]);
-  // steam waste pipe along forward/aft face + whistle
-  g.cyl(0.08, 0.08, segH * 0.78, x + rx * 0.96, y0 + segH * 0.42, 0, 0xc8a448, 5, 0, rake);
+  const sz = rz / rx;
+  const bands = F.bands ?? (F.band
+    ? [
+        { yFrac: 0.00, hFrac: 0.58, color: F.body },
+        { yFrac: 0.58, hFrac: 0.08, color: F.band },
+        { yFrac: 0.66, hFrac: 0.12, color: F.body },
+        { yFrac: 0.78, hFrac: 0.22, color: F.top, rScale: 1.02 },
+      ]
+    : [
+        { yFrac: 0.00, hFrac: 0.78, color: F.body },
+        { yFrac: 0.78, hFrac: 0.22, color: F.top, rScale: 1.02 },
+      ]);
+  for (let i = 0; i < bands.length; i++) {
+    const b = bands[i];
+    const sh = b.hFrac * h;
+    const fm = b.yFrac + b.hFrac * 0.5;
+    const r = rx * (b.rScale ?? 1.0);
+    const openEnded = i < bands.length - 1;
+    const cx = x - Math.sin(rake) * (fm * h);
+    const cy = y0 + Math.cos(rake) * (fm * h);
+    g.add(
+      new THREE.CylinderGeometry(r, r, sh, 12, 1, openEnded),
+      b.color,
+      [cx, cy, 0],
+      [0, 0, rake],
+      [1, 1, sz]
+    );
+  }
+  // steam waste pipe along forward face, parallel to raked funnel axis
+  const px = x + Math.cos(rake) * (rx * 1.04) - Math.sin(rake) * (h * 0.39);
+  const py = y0 + Math.sin(rake) * (rx * 1.04) + Math.cos(rake) * (h * 0.39);
+  g.cyl(0.08, 0.08, h * 0.78, px, py, 0, 0xc8a448, 5, 0, rake);
 }
 
 function bridgeWindows(g, x, y, w, h, d, winH = 0.75) {
@@ -445,23 +615,65 @@ function ensign(g, x, y, z = 0, len = 2.6) {
   g.box(fw * 0.1, fh * 0.48, 0.065, fx - fw * 0.21, fy + fh * 0.24, z, 0xe8e4d8);
 }
 
+function resolveLivery(liveryOrKey) {
+  if (!liveryOrKey) return null;
+  if (typeof liveryOrKey === 'string') return ROYAL_DOCKS_LIVERIES.find(l => l.key === liveryOrKey) ?? null;
+  return liveryOrKey;
+}
+
 // ---------------------------------------------------------------- vessel builders
-export function makeLiner(L = 150, B = 19.2, F = FUNNELS[0], hullC = HULLBLACK) {
+export function makeLiner(dimsOrL = 150, schemeOrVariant = FUNNELS[0], optsOrHull = HULLBLACK, legacyHullC = HULLBLACK) {
+  let L, B, F, hullC, stripe = 0xd8d0c0, superC = WHITE;
+  if (typeof dimsOrL === 'number') {
+    L = dimsOrL;
+    B = typeof schemeOrVariant === 'number' ? schemeOrVariant : 19.2;
+    F = (optsOrHull && typeof optsOrHull === 'object') ? optsOrHull : FUNNELS[0];
+    hullC = typeof legacyHullC === 'number' ? legacyHullC : HULLBLACK;
+  } else {
+    const dims = dimsOrL;
+    const opts = (optsOrHull && typeof optsOrHull === 'object' && !('body' in optsOrHull) && !('bands' in optsOrHull)) ? optsOrHull : {};
+    L = dims?.L ?? 150;
+    B = dims?.B ?? 19.2;
+    const optLivery = resolveLivery(opts?.livery);
+    if (optLivery) {
+      F = optLivery.funnel;
+      hullC = optLivery.hull ?? HULLBLACK;
+      if (optLivery.stripe !== undefined) stripe = optLivery.stripe;
+      if (optLivery.superC !== undefined) superC = optLivery.superC;
+    } else if (typeof schemeOrVariant === 'number') {
+      const v = schemeOrVariant;
+      F = FUNNELS[v % FUNNELS.length];
+      hullC = v === 4 ? 0x5a5e62 : HULLBLACK;
+    } else if (schemeOrVariant && typeof schemeOrVariant === 'object' && 'funnel' in schemeOrVariant) {
+      F = schemeOrVariant.funnel;
+      hullC = schemeOrVariant.hull ?? HULLBLACK;
+      if (schemeOrVariant.stripe !== undefined) stripe = schemeOrVariant.stripe;
+      if (schemeOrVariant.superC !== undefined) superC = schemeOrVariant.superC;
+    } else {
+      F = (schemeOrVariant && typeof schemeOrVariant === 'object') ? schemeOrVariant : FUNNELS[0];
+      hullC = HULLBLACK;
+    }
+    if (opts?.hull !== undefined) hullC = opts.hull;
+    if (opts?.stripe !== undefined) stripe = opts.stripe;
+    if (opts?.superC !== undefined) superC = opts.superC;
+  }
+  const topCol = F.top ?? F.bands?.[F.bands.length - 1]?.color ?? 0x151515;
+
   const g = new GB(), D = 8.2, T = 8.8;
   const hq = loftHull(g, {
-    L, B, T, D, side: hullC, deck: DECK, under: RED, boot: 0x202224, stripe: 0xd8d0c0,
+    L, B, T, D, side: hullC, deck: DECK, under: RED, boot: 0x202224, stripe,
     bowStart: 0.22, sternStart: -0.38, sheerBow: 2.0, sheerStern: 0.9,
     bulwark: 0.95, foc: [0.83, 2.5], poop: [0.15, 2.3], nx: 30,
   });
   // Midship multi-tier superstructure
   const x0 = -0.08 * L, len = 0.26 * L;
-  g.box(len, 3.0, B - 1.1, x0, D + 1.5, 0, WHITE);
-  g.box(len * 0.78, 2.8, B - 3.0, x0 + len * 0.06, D + 4.4, 0, WHITE);
-  g.box(len * 0.34, 2.6, B * 0.55, x0 + len * 0.28, D + 7.1, 0, WHITE);
+  g.box(len, 3.0, B - 1.1, x0, D + 1.5, 0, superC);
+  g.box(len * 0.78, 2.8, B - 3.0, x0 + len * 0.06, D + 4.4, 0, superC);
+  g.box(len * 0.34, 2.6, B * 0.55, x0 + len * 0.28, D + 7.1, 0, superC);
   // Wheelhouse & bridge wings
   const bx = x0 + len * 0.34, by = D + 9.4;
   g.box(len * 0.2, 2.2, B * 0.62, bx, by, 0, 0xd8d2c4);
-  g.box(len * 0.14, 0.95, B * 0.92, bx, by - 0.55, 0, WHITE); // bridge wing dodgers
+  g.box(len * 0.14, 0.95, B * 0.92, bx, by - 0.55, 0, superC); // bridge wing dodgers
   g.box(len * 0.21, 0.35, B * 0.66, bx, D + 10.68, 0, 0x6a5a48);
   bridgeWindows(g, bx, by, len * 0.2, 2.2, B * 0.62, 0.75);
   // Promenade windows
@@ -472,8 +684,8 @@ export function makeLiner(L = 150, B = 19.2, F = FUNNELS[0], hullC = HULLBLACK) 
   deckRailsRect(g, bx, D + 10.85, len * 0.2, B * 0.64, 0.85);
   lifeboats(g, x0 - len * 0.38, x0 + len * 0.1, D + 5.8, B - 3.0);
   funnel(g, x0 - len * 0.12, D + 5.6, 12.5, 2.6, 3.6, F, 0.12);
-  g.cyl(0.45, 0.55, 2.6, x0 + len * 0.1, D + 6.8, B * 0.25, F.top, 8);
-  g.cyl(0.45, 0.55, 2.6, x0 + len * 0.1, D + 6.8, -B * 0.25, F.top, 8);
+  g.cyl(0.45, 0.55, 2.6, x0 + len * 0.1, D + 6.8, B * 0.25, topCol, 8);
+  g.cyl(0.45, 0.55, 2.6, x0 + len * 0.1, D + 6.8, -B * 0.25, topCol, 8);
   // Hatches, derricks, winches, kingposts, rigging
   for (const hx of [0.29, 0.18]) hatch(g, hx * L, hq.yDeck(hx * L), 9, B * 0.42);
   for (const hx of [-0.22, -0.31]) hatch(g, hx * L, hq.yDeck(hx * L), 9, B * 0.42);
@@ -707,10 +919,10 @@ export function makeFerry(L = 50, B = 11) { // Woolwich paddle ferry
   return g.build();
 }
 
-export function makeByType(t, variant = 0, dims) {
+export function makeByType(t, variant = 0, dims, opts) {
   const F = FUNNELS[variant % FUNNELS.length];
   switch (t) {
-    case 'liner': return makeLiner(dims?.L ?? 142, dims?.B ?? 18.5, F, variant === 4 ? 0x5a5e62 : HULLBLACK);
+    case 'liner': return makeLiner({ L: dims?.L ?? 142, B: dims?.B ?? 18.5 }, variant, opts);
     case 'tramp': return makeTramp(dims?.L ?? 102, dims?.B ?? 14.5, F, variant % 2 ? 0x8a6a4a : 0xb09a7a);
     case 'coaster': return makeCoaster(dims?.L ?? 58, dims?.B ?? 9.5, F);
     case 'collier': return makeCollier(dims?.L ?? 82, dims?.B ?? 12.5, F);
