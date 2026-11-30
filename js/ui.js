@@ -1,5 +1,6 @@
 // HUD, panels, chart, minimap, logbook and labels.
 import * as THREE from 'three';
+import { VERSION, UPDATES } from './updates.js';
 import { fmtTime, ftin, tideAt, FT, TIME_SCALE } from './sim.js';
 import { engToSector } from './particulars.js';
 import { DOCK_LEVEL, QUAY } from './world.js';
@@ -14,13 +15,24 @@ export class UI {
     this.visited = {}; this.firstVisit = {};
     this.buildTelegraph(); this.buildCompass();
     for (const el of document.querySelectorAll('[data-close]')) el.onclick = () => this.closeOverlays();
+    const iv = $('introVer'); if (iv) iv.textContent = VERSION;
     $('panelClose').onclick = () => { this.panelLock = null; this.panelMode = null; $('panel').style.display = 'none'; };
     this.chartBounds = { x0: -6700, x1: 7700, z0: -1950, z1: 2600 };
   }
   sim(s) { this.S = s; }
-  closeOverlays() { for (const id of ['chart', 'log', 'help']) $(id).style.display = 'none'; this.overlayOpen = false; this.overlay = null; }
-  open(id) { this.closeOverlays(); $(id).style.display = 'flex'; this.overlayOpen = true; this.overlay = id; if (id === 'log') this.renderLog(); if (id === 'chart') this.drawChart(); }
-  // the chart is a live view: the clock, tide and vessel keep going while it is open; the logbook and help pause
+  closeOverlays() {
+    for (const id of ['chart', 'log', 'help', 'updates']) $(id).style.display = 'none';
+    this.overlayOpen = false;
+    this.overlay = null;
+    const intro = $('intro');
+    if (intro && intro.style.display === 'none') {
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+      const gl = $('gl');
+      if (gl) gl.focus();
+    }
+  }
+  open(id) { this.closeOverlays(); $(id).style.display = 'flex'; this.overlayOpen = true; this.overlay = id; if (id === 'log') this.renderLog(); if (id === 'chart') this.drawChart(); if (id === 'updates') this.renderUpdates(); }
+  // the chart is a live view: the clock, tide and vessel keep going while it is open; the logbook, help and updates pause
   get pausing() { return this.overlayOpen && this.overlay !== 'chart'; }
   get chartOpen() { return this.overlay === 'chart'; }
 
@@ -428,6 +440,47 @@ export class UI {
       const ls = this.W.locks.filter(L => L.sys === k).map(L => `${S.locksPassed[L.id] ? '✓ ' : ''}${L.name}${L.dims ? ` (${L.dims})` : ''}`).join(' · ');
       return `<div class="logItem ${this.visited[k] ? '' : 'no'}"><h4>${this.visited[k] ? '<span class="tick">✓</span>' : ''}${s.name}</h4><div class="cap">Opened ${s.opened}${this.visited[k] ? ` · entered ${this.firstVisit[k]}` : ''}</div><p>${s.note}</p><p class="cap" style="text-transform:none;letter-spacing:.02em;font-size:12.5px">${ls}</p></div>`;
     }).join('');
+  }
+  renderUpdates() {
+    const ver = $('updatesVer');
+    if (ver) ver.textContent = VERSION;
+    const box = $('updatesList');
+    if (!box) return;
+    box.replaceChildren();
+    for (const u of UPDATES) {
+      const item = document.createElement('div');
+      item.className = 'upd';
+      const head = document.createElement('div');
+      head.className = 'updHead';
+      const v = document.createElement('span');
+      v.className = 'updVer';
+      v.textContent = u.version;
+      head.appendChild(v);
+      const heading = u.title ?? u.summary;
+      if (heading) {
+        const t = document.createElement('span');
+        t.className = 'updTitle';
+        t.textContent = heading;
+        head.appendChild(t);
+      }
+      if (u.date) {
+        const d = document.createElement('span');
+        d.className = 'updDate';
+        d.textContent = u.date;
+        head.appendChild(d);
+      }
+      item.appendChild(head);
+      if (Array.isArray(u.items) && u.items.length) {
+        const ul = document.createElement('ul');
+        for (const text of u.items) {
+          const li = document.createElement('li');
+          li.textContent = text;
+          ul.appendChild(li);
+        }
+        item.appendChild(ul);
+      }
+      box.appendChild(item);
+    }
   }
 
   // ------------------------------------------------ floating labels
