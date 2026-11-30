@@ -177,7 +177,8 @@ class Lock {
 export class Sim {
   constructor(W, world, scene, mats, tb, lb, ui) {
     this.W = W; this.world = world; this.grid = world.grid; this.scene = scene; this.mats = mats; this.tb = tb; this.lb = lb; this.ui = ui;
-    this.t = 9 * 3600; this.hasten = 1; this.paused = false;
+    this.t = 9 * 3600; this.hasten = 1; this.realtime = false; this.paused = false;
+    this.st = 0; this.rt = 0; this.sdt = 0;
     this.locks = W.locks.map((L, i) => new Lock(L, i, scene, mats, W.systems[L.sys]));
     // passage bridges
     this.bridges = [];
@@ -196,6 +197,8 @@ export class Sim {
     this.msgCooldown = 0;
   }
   get tide() { return tideAt(this.t); }
+  get clockRate() { return (this.realtime ? 1 : TIME_SCALE) * this.hasten; }
+  get moveRate() { return this.realtime ? 1 / MOVE_SCALE : 1; }
 
   clAt(s) { // position on centerline at arc length s
     const S = this.cls; s = clamp(s, 0, S[S.length - 1]);
@@ -424,10 +427,10 @@ export class Sim {
     L.abandonT = 0;
     this.ui.lockSteps(L);
   }
-  updateLocks(dt) {
+  updateLocks(sdt) {
     const p = this.player;
     for (const L of this.locks) {
-      const k = dt * this.hasten;
+      const k = sdt;
       for (const w of ['outer', 'inner']) { const G = L.gates[w]; G.open = G.target > G.open ? Math.min(G.target, G.open + k / 9) : Math.max(G.target, G.open - k / 9); }
       if (L.gates.outer.open > 0.02) { L.level = this.tide; }
       else if (L.gates.inner.open > 0.02) { L.level = DOCK_LEVEL; }
@@ -448,7 +451,7 @@ export class Sim {
           this.ui.lockSteps(L);
         }
         // abandonment
-        if (p && Math.hypot(p.x - L.g1[0], p.z - L.g1[1]) > 900) { L.abandonT += dt; if (L.abandonT > 20) this.resetLock(L); } else L.abandonT = 0;
+        if (p && Math.hypot(p.x - L.g1[0], p.z - L.g1[1]) > 900) { L.abandonT += sdt; if (L.abandonT > 20) this.resetLock(L); } else L.abandonT = 0;
       }
     }
   }
@@ -470,10 +473,10 @@ export class Sim {
     b.target = 1; b.requested = true; b.holdUntil = this.st + 45;
     this.ui.toast(`${b.name}`, b.type === 'retract' ? 'The footbridge halves draw back.' : 'The bridgeman stops the traffic and swings the bridge open.');
   }
-  updateBridges(dt) {
+  updateBridges(sdt) {
     const p = this.player;
     for (const b of this.bridges) {
-      b.update(dt * this.hasten);
+      b.update(sdt);
       if (b.target === 1 && p) {
         const dx = p.x - b.c[0], dz = p.z - b.c[1];
         const far = Math.hypot(dx, dz) > p.L / 2 + b.w + 40;
@@ -492,8 +495,8 @@ export class Sim {
     tb.phase = 'stopping'; tb.t = 0; tb.requestT = this.st; this.player.ball.visible = true;
     this.ui.towerBridge('stopping');
   }
-  updateTowerBridge(dt) {
-    const tb = this.tb, p = this.player; const k = dt * this.hasten;
+  updateTowerBridge(sdt) {
+    const tb = this.tb, p = this.player; const k = sdt;
     tb.t += k;
     const ex = tb.half + 70, zone = tb.inner + 22;
     if (tb.phase === 'stopping') {
@@ -535,14 +538,16 @@ export class Sim {
 
   // ---------------------------------------------------------- river traffic: see captains.js
   update(dt, input) {
-    if (dt <= 0) return;
+    if (dt <= 0) { this.sdt = 0; return; }
     this.rt = (this.rt || 0) + dt;                 // real seconds (animation)
-    const sdt = dt * this.hasten;                  // simulation seconds
+    const clockDt = dt * this.hasten;
+    const sdt = clockDt * this.moveRate;           // simulation seconds
+    this.sdt = sdt;
     this.st = (this.st || 0) + sdt;
-    this.t += sdt * TIME_SCALE;
-    this.updateLocks(dt);
-    this.updateBridges(dt);
-    this.updateTowerBridge(dt);
+    this.t += clockDt * (this.realtime ? 1 : TIME_SCALE);
+    this.updateLocks(sdt);
+    this.updateBridges(sdt);
+    this.updateTowerBridge(sdt);
     this.updateHelm(dt, input);
     // vessels move in simulation time; sub-step so fast-forward doesn't skip past quays or gates
     const n = Math.max(1, Math.ceil(sdt / 0.05));

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { buildWorld, QUAY, DOCK_LEVEL } from './world.js';
 import { buildTowerBridge, buildLondonBridge, buildLandmarks, buildGreenwichPark } from './landmarks.js';
-import { Sim, tideAt, fmtTime, TIME_SCALE, breakTrack } from './sim.js';
+import { Sim, tideAt, fmtTime, breakTrack } from './sim.js';
 import { TrackRibbons } from './tracks.js';
 import { Captains } from './captains.js';
 import { UI } from './ui.js';
@@ -75,6 +75,7 @@ async function boot() {
   const courses = new TrackRibbons(scene, 5000, 3);   // planned courses (dotted) and manoeuvres in hand (amber)
   let tracksOn = true;
   const setTracks = v => { tracksOn = v; ui.tracksOn = v; ribbons.mesh.visible = v; courses.mesh.visible = v; $('bTracks').classList.toggle('on', v); };
+  const setRealtime = v => { sim.realtime = !!v; $('bRealtime').classList.toggle('on', !!v); $('bRealtime').setAttribute('aria-pressed', String(!!v)); $('rate').textContent = `×${sim.clockRate}`; };
   const trackCream = new THREE.Color(0.96, 0.93, 0.82), trackRed = new THREE.Color(0.86, 0.2, 0.12), trackFerry = new THREE.Color(0.8, 0.84, 0.86);
   const amber = new THREE.Color(1.0, 0.64, 0.16), redCol = new THREE.Color(0.9, 0.22, 0.14), planCol = new THREE.Color(0.66, 0.78, 0.86);
   const ALT = [amber, redCol];
@@ -120,6 +121,7 @@ async function boot() {
     if (e.code === 'KeyL') { $('log').style.display === 'flex' ? ui.closeOverlays() : ui.open('log'); }
     if (e.code === 'KeyC') cycleCam();
     if (e.code === 'KeyK') { setTracks(!tracksOn); ui.toast(tracksOn ? 'Tracks shown' : 'Tracks hidden', '', '', 1500); }
+    if (e.code === 'KeyR' && !e.metaKey && !e.ctrlKey && !e.altKey) { setRealtime(!sim.realtime); ui.toast(sim.realtime ? 'Real-time mode (1×)' : 'Accelerated mode (20×)', '', '', 1500); }
     if (e.code === 'Slash' || e.key === '?') ui.open('help');
   });
   addEventListener('keyup', e => { keys[e.code] = false; });
@@ -135,6 +137,7 @@ async function boot() {
   $('bChart').onclick = () => ui.open('chart'); $('bLog').onclick = () => ui.open('log'); $('bHelp').onclick = () => ui.open('help');
   $('bCam').onclick = () => cycleCam();
   $('bTracks').onclick = () => setTracks(!tracksOn);
+  $('bRealtime').onclick = () => { setRealtime(!sim.realtime); $('bRealtime').blur(); $('gl').focus(); };
   $('bSound').onclick = () => { audio.start(); audio.setOn(!audio.on); $('bSound').textContent = audio.on ? 'Sound on' : 'Sound off'; };
   let holdT = false; const bt = $('bTime');
   bt.onpointerdown = () => { holdT = true; bt.classList.add('on'); }; for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) bt.addEventListener(ev, () => { holdT = false; bt.classList.remove('on'); });
@@ -395,7 +398,7 @@ async function boot() {
           wakeVessels.push({ id: a.id, x: a.x, z: a.z, h: a.h, speed: a.v, L: a.L, B: a.B });
         }
       }
-      wake.update(dt * sim.hasten, wakeVessels, (x, z) => sim.waterLevelAt(x, z), now / 1000);
+      wake.update(sim.sdt ?? 0, wakeVessels, (x, z) => sim.waterLevelAt(x, z), now / 1000);
       let sluiceNear = 0;
       for (const Lk of sim.locks) if (Lk.levelling) {
         const near = Lk.levelTarget && Math.abs(Lk.levelTarget() - Lk.level) > 0.03;

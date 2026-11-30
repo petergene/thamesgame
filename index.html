@@ -139,10 +139,10 @@ button{font-family:var(--cond);cursor:pointer}
   #bar button{padding:4px 7px;font-size:10.5px;letter-spacing:.05em} #bar .k{display:none}
   #tl{max-width:48vw}
   #mini{display:none}
-  #panel{top:146px;left:8px;right:8px;width:auto;max-height:calc(100vh - 380px);padding:9px 11px}
+  #panel{top:170px;left:8px;right:8px;width:auto;max-height:calc(100vh - 404px);padding:9px 11px}
   #panel h3{font-size:17px} #steps{font-size:13.5px} #msgs{font-size:13.5px}
   #prompt{bottom:200px;font-size:14px;padding:6px 10px;max-width:94vw}
-  #toasts{top:146px}
+  #toasts{top:170px}
   #rule{top:auto;bottom:196px;font-size:12.5px;max-width:92vw;padding:3px 9px}
   .toast p{font-size:14px} .toast h4{font-size:17px}
   #vessels{grid-template-columns:1fr}
@@ -192,6 +192,7 @@ button{font-family:var(--cond);cursor:pointer}
     <button id="bCam" title="Camera (C)">View<span class="k"> · C</span></button>
     <button id="bTracks" class="on" title="Show tracks and planned courses (K)">Tracks<span class="k"> · K</span></button>
     <button id="bTime" title="Hold to let time pass (T)">Hold time<span class="k"> · T</span></button>
+    <button id="bRealtime" title="Toggle real-time 1× speed (R)" aria-pressed="false">Real-time<span class="k"> · R</span></button>
     <button id="bSound">Sound on</button>
     <button id="bHelp">Help<span class="k"> · ?</span></button>
   </div>
@@ -227,6 +228,7 @@ button{font-family:var(--cond);cursor:pointer}
       <div><span class="kbd">E</span> hail a lock, bridge or Tower Bridge</div>
       <div><span class="kbd">H</span> sound the whistle (also hails)</div>
       <div><span class="kbd">T</span> hold to hasten everything ×12: clock, tide, locks and vessels</div>
+      <div><span class="kbd">R</span> toggle real-time (1×) or normal (20×) speed</div>
       <div><span class="kbd">M</span> chart & passage-making · <span class="kbd">L</span> logbook</div>
       <div><span class="kbd">C</span> change view · drag to look · wheel to zoom</div>
       <div><span class="kbd">K</span> show or hide tracks and planned courses</div>
@@ -255,6 +257,7 @@ button{font-family:var(--cond);cursor:pointer}
   <h2>Working the Port</h2>
   <p style="font-size:16.5px;line-height:1.45">The enclosed docks are <b>impounded</b>: their water is held near <i>Trinity High Water</i> while the river outside rises and falls by more than twenty feet on a spring tide. To enter, hail the lock with <span class="kbd">E</span> or your whistle. The lock-keepers shut the far gates, run the sluices until the chamber is level with your side, and open up. Bring her in slowly and stop inside the chamber. Then the gates close behind you and the water lifts you, or lowers you, to the other level. At the top of the tide the river is level with the docks, and both pairs of gates can stand open.</p>
   <p style="font-size:16.5px;line-height:1.45">Every entrance has a <b>sill</b>, and a deep-laden ship can only cross it when there is enough water. If the dockmaster turns you away, hold <span class="kbd">T</span> and let the tide make. Swing bridges carry the dock roads over the passages; sound for them and the bridgeman will stop the traffic. Above the Lower Pool, Tower Bridge must lift for anything with masts. The Bridge Master stops the traffic and raises the 1,100-ton bascules with Armstrong's steam-driven hydraulics. London Bridge is the end of the line for seagoing ships.</p>
+  <p style="font-size:16.5px;line-height:1.45">By default the clock runs at 20× real time and vessels handle at 3× speed. Press <span class="kbd">R</span> (or click <b>Real-time</b>) to toggle <b>1×</b> real-time mode — true-to-life vessel speed and 1× clock/tide — and hold <span class="kbd">T</span> at any time to hasten ×12.</p>
   <h2 style="font-size:21px;margin-top:10px">The rule of the road, 1938</h2>
   <p style="font-size:16px;line-height:1.45">Every craft on the river has a master who keeps to the <b>Regulations for Preventing Collisions at Sea</b> of 1910, the rules in force until 1954. In the narrow channel a steamer keeps to the starboard side of the fairway (Art. 25). When two steamers meet end-on, both alter course to starboard (Art. 18). When they cross, the one with the other on her own starboard side keeps out of the way (Art. 19) and should not cross ahead of her (Art. 22); the other holds her course and speed (Art. 21). Steam gives way to sail (Art. 20); sailing barges settle matters between themselves by the wind (Art. 17). A vessel overtaking another keeps clear whatever else the rules say (Art. 24). A steamer altering course sounds her whistle: one short blast, <i>“I am directing my course to starboard”</i>; two, <i>“to port”</i>; three, <i>“my engines are going full speed astern”</i> (Art. 28).</p>
   <p style="font-size:16px;line-height:1.45">Each craft's label shows where she is bound and what her master has decided. The dotted line ahead of her is her planned course; an amber line is the manoeuvre she is making to keep clear. When the rules bear on your own vessel, a note under the reach name tells you whether to give way or stand on.</p>

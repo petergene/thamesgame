@@ -29,6 +29,7 @@ python3 -m http.server 8000
 | C | Change view (drag to look, wheel to zoom) |
 | K | Tracks and planned courses |
 | T (hold) | Hasten time ×12: clock, tide, locks and vessels |
+| R | Toggle real-time mode (1× clock, 1× ship speed) vs. normal (20× clock, 3× ship speed) |
 | ? | Help |
 
 On a phone, on-screen buttons replace the keys.
@@ -38,7 +39,7 @@ On a phone, on-screen buttons replace the keys.
 - **The river and docks:** the real Thames outline, and a hand-placed reconstruction of the 1938 dock layout: warehouses, cranes, about 340 moored vessels, and 12 working entrance locks with gates, sluices, swing bridges and a live cross-section.
 - **The tide:** a spring tide of about 21 ft against Trinity High Water. It sets the water over each lock sill and the stream in the river. The docks are impounded at Trinity High Water.
 - **Tower Bridge:** stops the road traffic and raises its bascules. London Bridge ends navigation.
-- **Time:** the clock runs at 20× real time and vessels move at 3× real speed.
+- **Time:** by default the clock runs at 20× real time and vessels move at 3× real speed; press **R** (or click **Real-time**) for true 1× real-time pacing (1× clock and 1× ship speed), or hold **T** to hasten ×12.
 
 ### The rule of the road (`js/captains.js`)
 
