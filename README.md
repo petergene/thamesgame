@@ -6,7 +6,9 @@ Take a steam tug, a coaster or a 500 ft cargo liner up the river. Work the entra
 
 ## Play it
 
-The game is plain HTML and JavaScript modules with no build step. Browsers won't load modules from a `file://` page, so serve the folder over HTTP:
+Play online at **https://petergene.github.io/thamesgame/**.
+
+To run locally: the game is plain HTML and JavaScript modules with no build step. Browsers won't load modules from a `file://` page, so serve the folder over HTTP:
 
 ```sh
 python3 -m http.server 8000
