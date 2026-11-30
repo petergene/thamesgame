@@ -1,6 +1,16 @@
-export const VERSION = 'v1.2.0';
+export const VERSION = 'v1.3.0';
 
 export const UPDATES = [
+  {
+    version: 'v1.3.0',
+    date: '2026-11-30',
+    summary: 'Wave 3: Living River Craft & Articulated Tows',
+    items: [
+      '#10 1930s Woolwich paddle ferries (Gordon & Squires) with arched side paddle boxes, turning crimson floats, twin raked LCC funnels, paddle wash, dynamic floating pontoons with hinged approach brows, and period carts, lorries, and vans boarding and disembarking at the piers.',
+      '#11 Articulated tug-and-lighter towline physics with visible catenary hawsers, natural lighter swing in river bends and avoiding manoeuvres, and synchronized swept-path Rule-of-the-Road prediction and collision handling.',
+      '#9 Living Tower Bridge river traffic: sailing barges brailing sails and lowering masts and sprits to shoot the bridge, AI coasters requesting bascule lifts with hoisted black balls, animated road-traffic stop barriers, and coordinated player lift sharing.'
+    ]
+  },
   {
     version: 'v1.2.0',
     date: '2026-11-30',
