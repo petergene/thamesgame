@@ -246,12 +246,12 @@ export class Sim {
   spawnPlayer(type, spawn) {
     const V = this.W.vessels[type];
     const P = particularsFor(type, V);
-    const geoType = type === 'tug' ? 'tug' : type === 'coaster' ? 'collier' : 'liner';
+    const geoType = type === 'mtb' ? 'mtb' : type === 'tug' ? 'tug' : type === 'coaster' ? 'collier' : 'liner';
     const geo = makeByType(geoType, type === 'liner' ? 1 : type === 'tug' ? 0 : 2, { L: P.L, B: P.B });
     const mesh = new THREE.Group();
     const hull = new THREE.Mesh(geo, this.mats.ship); hull.castShadow = true; hull.receiveShadow = true; mesh.add(hull);
     const ball = new THREE.Mesh(new THREE.SphereGeometry(0.9, 10, 8), new THREE.MeshStandardMaterial({ color: 0x080808, roughness: 0.6 }));
-    ball.position.set(P.L * (type === 'tug' ? 0.26 : 0.2), P.air - 3, 0); ball.visible = false; mesh.add(ball);
+    ball.position.set(P.L * (type === 'tug' ? 0.26 : type === 'mtb' ? -0.06 : 0.2), Math.max(2.2, P.air - 2.5), 0); ball.visible = false; mesh.add(ball);
     const lights = new THREE.Group();
     const addNavLight = (col, x, y, z, r = 0.36) => {
       const s = new THREE.Mesh(new THREE.SphereGeometry(r, 6, 6), new THREE.MeshBasicMaterial({ color: col }));
@@ -259,14 +259,16 @@ export class Sim {
       const halo = new THREE.Mesh(new THREE.SphereGeometry(r * 2.5, 6, 6), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.26, depthWrite: false, blending: THREE.AdditiveBlending }));
       halo.position.set(x, y, z); lights.add(halo);
     };
-    const bx = type === 'tug' ? 0.17 * P.L : type === 'coaster' ? -0.27 * P.L : 0.01 * P.L;
-    const by = type === 'tug' ? 6.2 : type === 'coaster' ? 10.2 : 18.8;
-    addNavLight(0xff3020, bx, by, -P.B * 0.44, 0.34); // port red
-    addNavLight(0x20ff60, bx, by, P.B * 0.44, 0.34);  // starboard green
-    const mx = type === 'tug' ? 0.26 * P.L : type === 'coaster' ? 0.2 * P.L : 0.235 * P.L;
-    addNavLight(0xfff2d0, mx, P.air - 1.2, 0, 0.4);   // fore masthead white
-    if (type !== 'tug') addNavLight(0xfff2d0, type === 'coaster' ? -0.1 * P.L : -0.265 * P.L, P.air + 1.2, 0, 0.38); // aft masthead white
-    addNavLight(0xfff2d0, -P.L / 2, type === 'liner' ? 11.2 : type === 'coaster' ? 8.2 : 3.2, 0, 0.32); // stern white
+    const bx = type === 'tug' ? 0.17 * P.L : type === 'coaster' ? -0.27 * P.L : type === 'mtb' ? 0.04 * P.L : 0.01 * P.L;
+    const by = type === 'tug' ? 6.2 : type === 'coaster' ? 10.2 : type === 'mtb' ? 2.32 : 18.8;
+    const bz = type === 'mtb' ? P.B * 0.27 : P.B * 0.44;
+    const lr = type === 'mtb' ? 0.20 : 0.34;
+    addNavLight(0xff3020, bx, by, -bz, lr); // port red
+    addNavLight(0x20ff60, bx, by, bz, lr);  // starboard green
+    const mx = type === 'tug' ? 0.26 * P.L : type === 'coaster' ? 0.2 * P.L : type === 'mtb' ? -0.08 * P.L : 0.235 * P.L;
+    addNavLight(0xfff2d0, mx, type === 'mtb' ? P.air - 0.6 : P.air - 1.2, 0, type === 'mtb' ? 0.22 : 0.4);   // fore masthead white
+    if (type !== 'tug' && type !== 'mtb') addNavLight(0xfff2d0, type === 'coaster' ? -0.1 * P.L : -0.265 * P.L, P.air + 1.2, 0, 0.38); // aft masthead white
+    addNavLight(0xfff2d0, -P.L / 2, type === 'liner' ? 11.2 : type === 'coaster' ? 8.2 : type === 'mtb' ? 1.42 : 3.2, 0, type === 'mtb' ? 0.19 : 0.32); // stern white
     lights.visible = false; mesh.add(lights);
     this.scene.add(mesh);
     this.player = { type, V, P, L: P.L, B: P.B, T: P.T, air: P.air, vmax: P.vmax,
@@ -343,12 +345,20 @@ export class Sim {
     if (wl !== null) p.y += (wl - p.y) * Math.min(1, dt * 3);
     const spFrac = clamp(p.speed / Math.max(0.1, p.vmax), -1, 1), absFrac = Math.abs(spFrac);
     const chop = p.region === 1 ? 1.0 : 0.22;
-    const sizeScale = p.type === 'tug' ? 1.35 : p.type === 'coaster' ? 1.0 : 0.78;
+    const sizeScale = p.type === 'mtb' ? 1.55 : p.type === 'tug' ? 1.35 : p.type === 'coaster' ? 1.0 : 0.78;
     const waveHeave = (Math.sin(this.rt * 1.35) * 0.05 + Math.sin(this.rt * 2.4 + 1.1) * 0.024) * chop * sizeScale;
-    const speedSquat = (p.type === 'tug' ? 0.06 : -0.04) * absFrac * absFrac;
+    const plane = p.type === 'mtb' && spFrac > 0 ? Math.pow(Math.max(0, (spFrac - 0.15) / 0.85), 1.35) : 0;
+    const speedSquat = p.type === 'mtb'
+      ? (spFrac > 0 ? 0.34 * plane : -0.04 * absFrac * absFrac)
+      : (p.type === 'tug' ? 0.06 : -0.04) * absFrac * absFrac;
     const turnSig = p.yawRate ? clamp((p.yawRate || 0) / Math.max(0.05, p.turn), -1.5, 1.5) : p.rudder * (0.4 + 0.6 * absFrac);
-    const targetHeel = -turnSig * absFrac * (p.type === 'tug' ? 0.052 : 0.036) + (Math.sin(this.rt * 0.92) * 0.0075 + Math.sin(this.rt * 1.65 + 0.7) * 0.0035) * chop * sizeScale;
-    const thrustPitch = (spFrac > 0 ? (p.type === 'tug' ? 0.016 : 0.006) * Math.pow(absFrac, 1.4) : -0.007 * absFrac) + clamp(p.telegraph / 3, -1, 1) * 0.003;
+    const heelTurn = p.type === 'mtb'
+      ? turnSig * (spFrac >= 0 ? absFrac : -absFrac * 0.25) * 0.14
+      : -turnSig * absFrac * (p.type === 'tug' ? 0.052 : 0.036);
+    const targetHeel = heelTurn + (Math.sin(this.rt * 0.92) * 0.0075 + Math.sin(this.rt * 1.65 + 0.7) * 0.0035) * chop * sizeScale;
+    const thrustPitch = p.type === 'mtb'
+      ? (spFrac > 0 ? 0.052 * Math.pow(absFrac, 1.3) + clamp(p.telegraph / 3, -1, 1) * 0.008 : -0.012 * absFrac)
+      : (spFrac > 0 ? (p.type === 'tug' ? 0.016 : 0.006) * Math.pow(absFrac, 1.4) : -0.007 * absFrac) + clamp(p.telegraph / 3, -1, 1) * 0.003;
     const targetPitch = thrustPitch + (Math.sin(this.rt * 0.72) * 0.005 + Math.sin(this.rt * 1.45 + 2.0) * 0.0024) * chop * sizeScale;
     const kSmooth = dt > 0 ? Math.min(1, dt * 6) : 1;
     p._heave = p._heave === undefined ? waveHeave + speedSquat : p._heave + (waveHeave + speedSquat - p._heave) * kSmooth;
@@ -378,7 +388,7 @@ export class Sim {
     if (L.phase !== 'idle') { this.ui.lockMsg(L, 'Lock-keeper', 'We are working the lock for you now. Mind the gates.'); return; }
     if (side === 'chamber') { this.ui.lockMsg(L, 'Lock-keeper', 'You are in the chamber. Bring her clear of the gates first.'); return; }
     this.ui.openLock(L);
-    if (L.small && this.player.type !== 'tug') { this.ui.lockMsg(L, 'Dockmaster', `This entrance is closed to large craft — lighters and small craft only. Use another entrance to the ${this.W.systems[L.sys].short}.`); return; }
+    if (L.small && this.player.type !== 'tug' && this.player.type !== 'mtb') { this.ui.lockMsg(L, 'Dockmaster', `This entrance is closed to large craft — lighters and small craft only. Use another entrance to the ${this.W.systems[L.sys].short}.`); return; }
     if (p.L > L.chamber - 3) { this.ui.lockMsg(L, 'Dockmaster', `She's ${Math.round(p.L / FT)} ft long, and this chamber is only ${Math.round(L.chamber / FT)} ft between the gates. We can't take you, Captain.`); return; }
     if (p.B > L.width - 1.2) { this.ui.lockMsg(L, 'Dockmaster', `Your beam is ${Math.round(p.B / FT)} ft and the entrance is ${Math.round(L.width / FT)} ft wide. She won't go in.`); return; }
     const need = L.sill + p.T + 0.6;

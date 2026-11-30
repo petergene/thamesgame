@@ -17,15 +17,41 @@ export class Audio {
     this.lfo = c.createOscillator(); this.lfo.frequency.value = 3; const lfoG = c.createGain(); lfoG.gain.value = 0.0; this.lfoG = lfoG;
     this.lfo.connect(lfoG); lfoG.connect(this.engGain.gain);
     this.eng.connect(lp); lp.connect(this.engGain); this.engGain.connect(this.master); this.eng.start(); this.lfo.start();
+    // MTB petrol marine engine: twin high-revving oscillators + throaty exhaust noise
+    this.mtbEng1 = c.createOscillator(); this.mtbEng1.type = 'sawtooth'; this.mtbEng1.frequency.value = 58;
+    this.mtbEng2 = c.createOscillator(); this.mtbEng2.type = 'triangle'; this.mtbEng2.frequency.value = 29;
+    this.mtbLp = c.createBiquadFilter(); this.mtbLp.type = 'lowpass'; this.mtbLp.frequency.value = 240; this.mtbLp.Q.value = 1.8;
+    this.mtbGain = c.createGain(); this.mtbGain.gain.value = 0;
+    this.mtbEng1.connect(this.mtbLp); this.mtbEng2.connect(this.mtbLp); this.mtbLp.connect(this.mtbGain); this.mtbGain.connect(this.master);
+    this.mtbEng1.start(); this.mtbEng2.start();
+    this.mtbExh = c.createBufferSource(); this.mtbExh.buffer = noise; this.mtbExh.loop = true;
+    this.mtbExhBp = c.createBiquadFilter(); this.mtbExhBp.type = 'bandpass'; this.mtbExhBp.frequency.value = 220; this.mtbExhBp.Q.value = 1.2;
+    this.mtbExhGain = c.createGain(); this.mtbExhGain.gain.value = 0;
+    this.mtbExh.connect(this.mtbExhBp); this.mtbExhBp.connect(this.mtbExhGain); this.mtbExhGain.connect(this.master);
+    this.mtbExh.start();
     this.setOn(this.on);
   }
   setOn(v) { this.on = v; if (this.master) this.master.gain.setTargetAtTime(v ? 0.7 : 0, this.ctx.currentTime, 0.1); }
-  engine(frac, nearDocks) {
+  engine(frac, type) {
     if (!this.ctx) return; const t = this.ctx.currentTime;
-    this.engGain.gain.setTargetAtTime(0.05 + frac * 0.14, t, 0.3);
-    this.lfo.frequency.setTargetAtTime(1.6 + frac * 4.5, t, 0.3);
-    this.lfoG.gain.setTargetAtTime(0.04 + frac * 0.08, t, 0.3);
-    this.eng.frequency.setTargetAtTime(34 + frac * 16, t, 0.3);
+    const f = Math.max(0, Math.min(1, frac || 0));
+    if (type === 'mtb') {
+      this.engGain.gain.setTargetAtTime(0, t, 0.15);
+      this.lfoG.gain.setTargetAtTime(0, t, 0.15);
+      this.mtbEng1.frequency.setTargetAtTime(58 + f * 96, t, 0.18);
+      this.mtbEng2.frequency.setTargetAtTime(29 + f * 48, t, 0.18);
+      this.mtbLp.frequency.setTargetAtTime(220 + f * 720, t, 0.18);
+      this.mtbGain.gain.setTargetAtTime(0.045 + f * 0.11, t, 0.18);
+      this.mtbExhBp.frequency.setTargetAtTime(180 + f * 360, t, 0.18);
+      this.mtbExhGain.gain.setTargetAtTime(0.015 + f * 0.045, t, 0.18);
+    } else {
+      this.mtbGain.gain.setTargetAtTime(0, t, 0.15);
+      this.mtbExhGain.gain.setTargetAtTime(0, t, 0.15);
+      this.engGain.gain.setTargetAtTime(0.05 + f * 0.14, t, 0.3);
+      this.lfo.frequency.setTargetAtTime(1.6 + f * 4.5, t, 0.3);
+      this.lfoG.gain.setTargetAtTime(0.04 + f * 0.08, t, 0.3);
+      this.eng.frequency.setTargetAtTime(34 + f * 16, t, 0.3);
+    }
   }
   sluiceLevel(v) { if (!this.ctx) return; this.sluice.gn.gain.setTargetAtTime(v * 0.5, this.ctx.currentTime, 0.4); }
   // gain: 1 for your own whistle; less for another vessel's, by distance. when: seconds from now

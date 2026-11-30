@@ -42,6 +42,13 @@ export const PLAYER_PARTICULARS = {
     propWalk: 0.020, turnRate: 0.082, yawTau: 12.0,
     screwRace: 0.45, rudderIndDrag: 0.25, yawIndDrag: 0.45,
   },
+  mtb: {
+    L: 20.7, B: 4.6, T: 1.5, air: 5.5, kn: 40,
+    disp: 32, ihp: 3000, bollard: 9.0, eta: 0.56,
+    lag: 1.5, revLagFactor: 1.4, asternRatio: 0.45,
+    propWalk: 0.015, turnRate: 0.75, yawTau: 1.2,
+    screwRace: 0.55, rudderIndDrag: 0.25, yawIndDrag: 0.35,
+  },
 };
 
 export const AI_PARTICULARS = {
@@ -112,7 +119,7 @@ export function particularsFor(type, opts = null) {
   const bollardN = p.bollard * 1000 * G;
   const thrustMaxN = (p.eta * p.ihp * HP_TO_W) / vmaxReal;
   const dragK = thrustMaxN / (vmaxReal * vmaxReal);
-  const rudderArea = p.L * p.T * (type === 'tug' ? 0.032 : 0.018);
+  const rudderArea = p.L * p.T * (type === 'tug' || type === 'mtb' ? 0.032 : 0.018);
   const yawInertia = massKg * (p.L * p.L + p.B * p.B) / 12 * 1.8;
   const yawDamping = yawInertia / p.yawTau;
   const rudderTorqueMax = yawDamping * (p.turnRate / MOVE_SCALE);
