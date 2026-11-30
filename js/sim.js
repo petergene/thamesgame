@@ -238,8 +238,20 @@ export class Sim {
     const ball = new THREE.Mesh(new THREE.SphereGeometry(0.9, 10, 8), new THREE.MeshStandardMaterial({ color: 0x080808, roughness: 0.6 }));
     ball.position.set(V.L * (type === 'tug' ? 0.26 : 0.2), V.air - 3, 0); ball.visible = false; mesh.add(ball);
     const lights = new THREE.Group();
-    for (const [c, z] of [[0xff3020, -V.B / 2], [0x20ff60, V.B / 2]]) { const s = new THREE.Mesh(new THREE.SphereGeometry(0.35, 6, 6), new THREE.MeshBasicMaterial({ color: c })); s.position.set(-0.05 * V.L, V.air * 0.35, z); lights.add(s); }
-    const mh = new THREE.Mesh(new THREE.SphereGeometry(0.4, 6, 6), new THREE.MeshBasicMaterial({ color: 0xfff2d0 })); mh.position.set(V.L * 0.2, V.air - 1, 0); lights.add(mh);
+    const addNavLight = (col, x, y, z, r = 0.36) => {
+      const s = new THREE.Mesh(new THREE.SphereGeometry(r, 6, 6), new THREE.MeshBasicMaterial({ color: col }));
+      s.position.set(x, y, z); lights.add(s);
+      const halo = new THREE.Mesh(new THREE.SphereGeometry(r * 2.5, 6, 6), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.26, depthWrite: false, blending: THREE.AdditiveBlending }));
+      halo.position.set(x, y, z); lights.add(halo);
+    };
+    const bx = type === 'tug' ? 0.17 * V.L : type === 'coaster' ? -0.27 * V.L : 0.01 * V.L;
+    const by = type === 'tug' ? 6.2 : type === 'coaster' ? 10.2 : 18.8;
+    addNavLight(0xff3020, bx, by, -V.B * 0.44, 0.34); // port red
+    addNavLight(0x20ff60, bx, by, V.B * 0.44, 0.34);  // starboard green
+    const mx = type === 'tug' ? 0.26 * V.L : type === 'coaster' ? 0.2 * V.L : 0.235 * V.L;
+    addNavLight(0xfff2d0, mx, V.air - 1.2, 0, 0.4);   // fore masthead white
+    if (type !== 'tug') addNavLight(0xfff2d0, type === 'coaster' ? -0.1 * V.L : -0.265 * V.L, V.air + 1.2, 0, 0.38); // aft masthead white
+    addNavLight(0xfff2d0, -V.L / 2, type === 'liner' ? 11.2 : type === 'coaster' ? 8.2 : 3.2, 0, 0.32); // stern white
     lights.visible = false; mesh.add(lights);
     this.scene.add(mesh);
     this.player = { type, V, L: V.L, B: V.B, T: V.T, air: V.air, vmax: V.kn * 0.5144 * MOVE_SCALE,
@@ -316,11 +328,24 @@ export class Sim {
     const r = this.grid.regionAt(p.x, p.z); p.region = r;
     const wl = this.waterLevelAt(p.x, p.z);
     if (wl !== null) p.y += (wl - p.y) * Math.min(1, dt * 3);
-    p.mesh.position.set(p.x, p.y + Math.sin(this.rt * 1.3) * 0.05, p.z);
+    const spFrac = clamp(p.speed / Math.max(0.1, p.vmax), -1, 1), absFrac = Math.abs(spFrac);
+    const chop = p.region === 1 ? 1.0 : 0.22;
+    const sizeScale = p.type === 'tug' ? 1.35 : p.type === 'coaster' ? 1.0 : 0.78;
+    const waveHeave = (Math.sin(this.rt * 1.35) * 0.05 + Math.sin(this.rt * 2.4 + 1.1) * 0.024) * chop * sizeScale;
+    const speedSquat = (p.type === 'tug' ? 0.06 : -0.04) * absFrac * absFrac;
+    const turnSig = p.yawRate ? clamp((p.yawRate || 0) / Math.max(0.05, p.turn), -1.5, 1.5) : p.rudder * (0.4 + 0.6 * absFrac);
+    const targetHeel = -turnSig * absFrac * (p.type === 'tug' ? 0.052 : 0.036) + (Math.sin(this.rt * 0.92) * 0.0075 + Math.sin(this.rt * 1.65 + 0.7) * 0.0035) * chop * sizeScale;
+    const thrustPitch = (spFrac > 0 ? (p.type === 'tug' ? 0.016 : 0.006) * Math.pow(absFrac, 1.4) : -0.007 * absFrac) + clamp(p.telegraph / 3, -1, 1) * 0.003;
+    const targetPitch = thrustPitch + (Math.sin(this.rt * 0.72) * 0.005 + Math.sin(this.rt * 1.45 + 2.0) * 0.0024) * chop * sizeScale;
+    const kSmooth = dt > 0 ? Math.min(1, dt * 6) : 1;
+    p._heave = p._heave === undefined ? waveHeave + speedSquat : p._heave + (waveHeave + speedSquat - p._heave) * kSmooth;
+    p._heel = p._heel === undefined ? targetHeel : p._heel + (targetHeel - p._heel) * kSmooth;
+    p._pitch = p._pitch === undefined ? targetPitch : p._pitch + (targetPitch - p._pitch) * kSmooth;
+    p.mesh.position.set(p.x, p.y + p._heave, p.z);
     p.mesh.rotation.set(0, 0, 0);
     p.mesh.rotation.y = -p.h;
-    p.mesh.rotateX(-p.rudder * frac * 0.035 + Math.sin(this.rt * 0.9) * 0.006);
-    p.mesh.rotateZ(Math.sin(this.rt * 0.7) * 0.004);
+    p.mesh.rotateX(p._heel);
+    p.mesh.rotateZ(p._pitch);
   }
 
   // ---------------------------------------------------------- locks

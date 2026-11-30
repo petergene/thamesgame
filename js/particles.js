@@ -37,13 +37,17 @@ export class Particles {
     this.pos.set([x, y, z], i * 3); this.vel.set([vx, vy, vz], i * 3); this.size[i] = size; this.grow[i] = grow;
     this.age[i] = 0; this.life[i] = life; this.alpha0[i] = alpha; this.col.set([r, gC, b], i * 3); this.kind[i] = kind;
   }
-  smoke(x, y, z, scale = 1, dark = 0.3) {
-    const c = 0.32 + (1 - dark) * 0.35 + Math.random() * 0.05;
-    this.emit(x + (Math.random() - 0.5) * scale, y, z + (Math.random() - 0.5) * scale, (Math.random() - 0.5) * 0.6, 2.2 + Math.random() * 1.2, (Math.random() - 0.5) * 0.6,
+  smoke(x, y, z, scale = 1, dark = 0.3, vx = 0, vy = 0, vz = 0) {
+    const c = 0.30 + (1 - dark) * 0.36 + Math.random() * 0.05;
+    this.emit(x + (Math.random() - 0.5) * scale, y, z + (Math.random() - 0.5) * scale,
+      vx + (Math.random() - 0.5) * 0.6, vy + 2.2 + Math.random() * 1.2, vz + (Math.random() - 0.5) * 0.6,
       3.5 * scale, 2.2 * scale, 14 + Math.random() * 8, c, c * 0.97, c * 0.92, 0.55, 0);
   }
   foam(x, y, z, size = 2, life = 3.5, alpha = 0.55, vx = 0, vz = 0) {
-    this.emit(x, y + 0.15, z, vx, 0, vz, size, size * 0.5, life, 0.9, 0.92, 0.88, alpha, 1);
+    this.emit(x, y + 0.15, z, vx, 0, vz, size, size * 0.55, life, 0.9, 0.92, 0.88, alpha, 1);
+  }
+  spray(x, y, z, vx = 0, vy = 1.6, vz = 0, size = 1.4, life = 1.1, alpha = 0.62) {
+    this.emit(x, y + 0.2, z, vx, vy, vz, size, size * 0.8, life, 0.95, 0.96, 0.93, alpha, 2);
   }
   update(dt, wind, waterY) {
     const P = this.pos, V = this.vel;
@@ -51,9 +55,14 @@ export class Particles {
       if (this.life[i] <= 0) { this.alpha[i] = 0; continue; }
       this.age[i] += dt; const t = this.age[i] / this.life[i];
       if (t >= 1) { this.life[i] = 0; this.alpha[i] = 0; continue; }
-      if (this.kind[i] === 0) { V[i * 3] += (wind[0] - V[i * 3]) * dt * 0.3; V[i * 3 + 2] += (wind[1] - V[i * 3 + 2]) * dt * 0.3; V[i * 3 + 1] *= (1 - dt * 0.08); }
+      const k = this.kind[i];
+      if (k === 0) { V[i * 3] += (wind[0] - V[i * 3]) * dt * 0.3; V[i * 3 + 2] += (wind[1] - V[i * 3 + 2]) * dt * 0.3; V[i * 3 + 1] *= (1 - dt * 0.08); }
+      else if (k === 2) { V[i * 3 + 1] -= 7.5 * dt; V[i * 3] *= (1 - dt * 1.4); V[i * 3 + 2] *= (1 - dt * 1.4); }
       P[i * 3] += V[i * 3] * dt; P[i * 3 + 1] += V[i * 3 + 1] * dt; P[i * 3 + 2] += V[i * 3 + 2] * dt;
-      if (this.kind[i] === 1 && waterY) { const wy = waterY(P[i * 3], P[i * 3 + 2]); if (wy !== null) P[i * 3 + 1] = wy + 0.2; }
+      if ((k === 1 || k === 2) && waterY) {
+        const wy = waterY(P[i * 3], P[i * 3 + 2]);
+        if (wy !== null && (k === 1 || P[i * 3 + 1] <= wy + 0.14)) { P[i * 3 + 1] = wy + (k === 1 ? 0.18 : 0.14); if (k === 2) V[i * 3 + 1] = 0; }
+      }
       this.size[i] += this.grow[i] * dt;
       this.alpha[i] = this.alpha0[i] * Math.min(1, t * 8) * (1 - t) * (1 - t * 0.3);
     }
