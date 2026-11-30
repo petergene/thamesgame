@@ -199,7 +199,7 @@ async function boot() {
     // keep clear of the bank
     const f = (() => { for (let k = 0; k < 60; k++) for (const sgn of [1, -1]) { const nx = s.x + (-Math.sin(s.h)) * k * 6 * sgn, nz = s.z + Math.cos(s.h) * k * 6 * sgn; if (!sim.poseBlocked(nx, nz, s.h, true)) return { x: nx, z: nz, h: s.h }; } return s; })();
     breakTrack(p);
-    Object.assign(p, { x: f.x, z: f.z, h: f.h, speed: 0, telegraph: 0 }); p.y = sim.waterLevelAt(f.x, f.z) ?? sim.tide; p.hint = -1;
+    Object.assign(p, { x: f.x, z: f.z, h: f.h, speed: 0, telegraph: 0, eng: 0, yawRate: 0, dx: 0, dz: 0, yr: 0 }); p.y = sim.waterLevelAt(f.x, f.z) ?? sim.tide; p.hint = -1;
     sim.t += secs; cam.h = f.h;
     ui.toast(`Passage made: ${d.name}`, `About ${Math.round(secs / 60)} minutes under way. It is now ${fmtTime(sim.t)}.`, '', 5000);
   };

@@ -1,6 +1,7 @@
 // HUD, panels, chart, minimap, logbook and labels.
 import * as THREE from 'three';
 import { fmtTime, ftin, tideAt, FT, TIME_SCALE } from './sim.js';
+import { engToSector } from './particulars.js';
 import { DOCK_LEVEL, QUAY } from './world.js';
 
 const $ = id => document.getElementById(id);
@@ -52,7 +53,8 @@ export class UI {
       const am = (a0 + a1) / 2; const w = ['FULL', 'HALF', 'SLOW', 'STOP', 'SLOW', 'HALF', 'FULL'][i]; const tx = 56 + Math.cos(am) * 32, ty = 56 + Math.sin(am) * 32;
       h += `<text x="${tx}" y="${ty + 2.5}" font-family="Barlow Condensed, Arial Narrow, sans-serif" font-size="${i === 3 ? 8.5 : 7.5}" font-weight="600" text-anchor="middle" fill="#1e2a36" transform="rotate(${am * 180 / Math.PI + 90} ${tx} ${ty})">${w}</text>`;
     }
-    h += `<g id="tgNeedle"><line x1="56" y1="56" x2="56" y2="14" stroke="#8c2f22" stroke-width="2.4"/><circle cx="56" cy="56" r="5" fill="#1e2a36"/></g>`;
+    h += `<g id="tgOrderPtr"><polygon points="56,10 52,18 60,18" fill="#b08632" stroke="#1e2a36" stroke-width=".9"/><line x1="56" y1="56" x2="56" y2="18" stroke="#9a7428" stroke-width="3" opacity=".65"/></g>`;
+    h += `<g id="tgNeedle"><line x1="56" y1="56" x2="56" y2="14" stroke="#8c2f22" stroke-width="2.2"/><circle cx="56" cy="56" r="5" fill="#1e2a36"/></g>`;
     h += `<text x="20" y="66" font-family="Barlow Condensed, Arial Narrow, sans-serif" font-size="7" text-anchor="middle" fill="#6a5040" letter-spacing=".5">ASTERN</text><text x="92" y="66" font-family="Barlow Condensed, Arial Narrow, sans-serif" font-size="7" text-anchor="middle" fill="#3a5a48" letter-spacing=".5">AHEAD</text>`;
     h += `<text id="tgOrder" x="56" y="84" font-family="Barlow Condensed, Arial Narrow, sans-serif" font-size="10.5" font-weight="600" text-anchor="middle" fill="#8c2f22">STOP</text>`;
     s.innerHTML = h;
@@ -80,8 +82,10 @@ export class UI {
     const kn = Math.abs(p.speed) / 3.0 / 0.5144;
     $('speed').firstChild.nodeValue = (p.speed < -0.05 ? '−' : '') + kn.toFixed(1);
     $('helmTxt').textContent = Math.abs(p.rudder) < 0.08 ? 'helm amidships' : `${Math.round(Math.abs(p.rudder) * 35)}° ${p.rudder > 0 ? 'starboard' : 'port'}`;
-    const a = Math.PI * (1 + (p.telegraph + 3.5) / 7) - Math.PI * 1.5;
-    $('tgNeedle').setAttribute('transform', `rotate(${a * 180 / Math.PI} 56 56)`);
+    const aOrd = Math.PI * (1 + (p.telegraph + 3.5) / 7) - Math.PI * 1.5;
+    const aEng = Math.PI * (1 + (engToSector(p.eng ?? 0) + 3.5) / 7) - Math.PI * 1.5;
+    $('tgOrderPtr').setAttribute('transform', `rotate(${aOrd * 180 / Math.PI} 56 56)`);
+    $('tgNeedle').setAttribute('transform', `rotate(${aEng * 180 / Math.PI} 56 56)`);
     $('tgOrder').textContent = ORDERS[p.telegraph + 3];
     const bearing = (p.h * 180 / Math.PI + 90 + 360) % 360;
     $('rose').setAttribute('transform', `rotate(${-bearing} 35 35)`);
@@ -397,7 +401,15 @@ export class UI {
       this._rect(g, x => (x - B.x0) * sc, z => (z - B.z0) * sc, a.x, a.z, Math.max(a.L, 30), Math.max(a.B * 1.4, 11), a.h);
     }
     g.restore();
-    g.save(); g.translate(w / 2, h / 2); g.rotate(p.h); g.fillStyle = '#d0281c'; g.beginPath(); g.moveTo(11, 0); g.lineTo(-7, 6); g.lineTo(-4, 0); g.lineTo(-7, -6); g.closePath(); g.fill(); g.restore();
+    const stopM = p.speed > 0.15 && sim.stoppingDist ? sim.stoppingDist(p) : 0;
+    g.save(); g.translate(w / 2, h / 2); g.rotate(p.h);
+    if (stopM > 2) {
+      const pxPerM = sc * zoom, bowPx = Math.max(11, (p.L / 2) * pxPerM), endPx = bowPx + stopM * pxPerM;
+      g.strokeStyle = 'rgba(140, 47, 34, 0.55)'; g.lineWidth = 1.2; g.setLineDash([3, 3]);
+      g.beginPath(); g.moveTo(bowPx, 0); g.lineTo(endPx, 0); g.stroke();
+      g.setLineDash([]); g.beginPath(); g.moveTo(endPx, -4); g.lineTo(endPx, 4); g.stroke();
+    }
+    g.fillStyle = '#d0281c'; g.beginPath(); g.moveTo(11, 0); g.lineTo(-7, 6); g.lineTo(-4, 0); g.lineTo(-7, -6); g.closePath(); g.fill(); g.restore();
     g.strokeStyle = '#1e2a36'; g.lineWidth = 2; g.strokeRect(1, 1, w - 2, h - 2);
   }
 

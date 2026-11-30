@@ -17,6 +17,7 @@
 import * as THREE from 'three';
 import { makeByType } from './ships.js';
 import { tideRate } from './sim.js';
+import { ADDED_MASS, LIGHTER_DISP, particularsFor } from './particulars.js';
 
 const TAU = Math.PI * 2, POINT = Math.PI / 16, ABAFT = Math.PI / 2 + 2 * POINT;
 const wrap = a => ((a + Math.PI) % TAU + TAU) % TAU - Math.PI;
@@ -34,13 +35,6 @@ const STEP = 20;           // route spacing, metres
 export const WIND_FROM = Math.atan2(0.8, -2.2);   // a light west-south-westerly, matching the smoke drift
 export const SIGNALS = { 1: 'I am directing my course to starboard', 2: 'I am directing my course to port', 3: 'My engines are going full speed astern' };
 
-const SPEC = {
-  barge:   { L: 25.5, B: 6,    T: 1.8, air: 23, vmax: 3.8, acc: 0.22, turn: 0.16, steam: false, sail: true, cls: 0, geo: 'sbarge_set', mass: 220, pitch: 1 },
-  tow:     { L: 29,   B: 7.4,  T: 3.0, air: 11, vmax: 3.6, acc: 0.28, turn: 0.15, steam: true, cls: 1, geo: 'tug', mass: 360, pitch: 1.1 },
-  coaster: { L: 58,   B: 9.5,  T: 4.2, air: 17, vmax: 5.8, acc: 0.2,  turn: 0.12, steam: true, cls: 2, geo: 'coaster', mass: 1650, pitch: 0.86 },
-  collier: { L: 82,   B: 12.5, T: 5.4, air: 19, vmax: 5.4, acc: 0.15, turn: 0.09, steam: true, cls: 3, geo: 'collier', mass: 4000, pitch: 0.74 },
-  ferry:   { L: 50,   B: 11,   T: 2.2, air: 13, vmax: 3.6, acc: 0.3,  turn: 0.18, steam: true, cls: 1, geo: 'ferry', mass: 750, pitch: 0.95 },
-};
 const NAMES = {
   barge: ['Cambria', 'Centaur', 'Edith May', 'Ironsides', 'Kitty', 'Mirosa', 'Thalatta', 'Wyvenhoe', 'Will Everard', 'Ena', 'Marjorie', 'Xylonite', 'Pudge', 'Sirdar'],
   tow: ['Sun XV', 'Sun VIII', 'Ocean Cock', 'Watercock', 'Contest', 'Doria', 'Vanquisher'],
@@ -240,7 +234,7 @@ export class Captains {
 
   // ------------------------------------------------------------ vessels
   make(type, sub, k) {
-    const sp = SPEC[sub], mesh = new THREE.Mesh(makeByType(sp.geo, k % 3, { L: sp.L, B: sp.B }), this.mat);
+    const sp = particularsFor(sub, { ai: true }), mesh = new THREE.Mesh(makeByType(sp.geo, k % 3, { L: sp.L, B: sp.B }), this.mat);
     mesh.castShadow = true; this.scene.add(mesh);
     const nm = NAMES[sub][k % NAMES[sub].length];
     const v = { id: 'v' + this.list.length, type, sub, ...sp, name: nm, mesh, x: 0, z: 0, h: 0, v: 0, dx: 0, dz: 0, yr: 0,
@@ -254,7 +248,7 @@ export class Captains {
       const nt = 2 + (k % 3);
       for (let j = 0; j < nt; j++) { const lm = new THREE.Mesh(makeByType('lighter', j), this.mat); lm.castShadow = true; this.scene.add(lm); v.tows.push({ mesh: lm, x: 0, z: 0, h: 0, D: v.L / 2 + 14 + j * 27 }); }
       const back = v.tows[nt - 1].D + 12.5;
-      v.Lf = v.L / 2 + back; v.cOff = v.L / 2 - v.Lf / 2; v.mass += nt * 280;
+      v.Lf = v.L / 2 + back; v.cOff = v.L / 2 - v.Lf / 2; v.mass += nt * LIGHTER_DISP * ADDED_MASS;
       v.title += ` with ${nt} lighters`;
     }
     v.I = v.mass * (v.Lf * v.Lf + v.B * v.B) / 12;
@@ -389,7 +383,7 @@ export class Captains {
     const p = this.S.player, P = this.P;
     if (!p) { P.active = false; return; }
     Object.assign(P, { x: p.x, z: p.z, h: p.h, v: p.speed, L: p.L, B: p.B, Lf: p.L, Bf: p.B, cOff: 0, steam: true, sail: false, mode: 'underway', name: p.V.name.split(/\s{2,}/)[1], type: p.type });
-    P.short = P.name; P.title = P.name; P.mass = (p.type === 'tug' ? 0.55 : 0.7) * p.L * p.B * p.T * 1.025;
+    P.short = P.name; P.title = P.name; P.mass = p.mass ?? particularsFor(p.type, p.V).mass;
     P.active = p.region === 1;
     if (P.active) this.proj(p.x, p.z, P.pc.i, P.pc);
   }
@@ -441,7 +435,7 @@ export class Captains {
     let vc = cmd.f >= 0 ? this.vPlan(v, v.u) * cmd.f : cmd.f * v.vmax * 0.6;
     if (v.windDir) vc = Math.min(vc, v.vmax * 0.15);
     if (v.sail) vc = Math.max(0, Math.min(vc, v.vmax * this.sailK(v.h)) * (rem < 160 ? 1 : 1));
-    const a = (Math.sign(vc - v.v) !== Math.sign(v.v) && Math.abs(v.v) > 0.05) ? v.acc * 1.25 : v.acc;
+    const a = (Math.sign(vc - v.v) !== Math.sign(v.v) && Math.abs(v.v) > 0.05) ? (v.brakeAcc || v.acc * 1.25) : v.acc;
     v.v += clamp(vc - v.v, -a * dt, a * dt);
     this.move(v, dt, true);
   }
@@ -487,7 +481,8 @@ export class Captains {
     if (v.mode === 'collision') {
       const f = v.steam && !v.tows.length && v.colT > 1.5 ? -0.6 : 0;
       const vc = f * v.vmax * 0.6;
-      if (f < 0 && v.v <= 0.05) v.v = Math.max(v.v, 0) * 0.9; else v.v += clamp(vc - v.v, -v.acc * 1.25 * dt, v.acc * 1.25 * dt);
+      const ba = v.brakeAcc || v.acc * 1.25;
+      if (f < 0 && v.v <= 0.05) v.v = Math.max(v.v, 0) * 0.9; else v.v += clamp(vc - v.v, -ba * dt, ba * dt);
       const px = v.x, pz = v.z, ph = v.h;
       v.h = wrap(v.h + v.yr * dt);
       this.move(v, dt, true);
@@ -548,7 +543,7 @@ export class Captains {
       if (k > 0) {
         let tgt = cmd.f >= 0 ? this.vPlan(v, u) * cmd.f : cmd.f * v.vmax * 0.6;
         if (v.sail) tgt = Math.min(tgt, v.vmax * this.sailK(Math.atan2(o.tz, o.tx)));
-        const a = (Math.sign(tgt - vel) !== Math.sign(vel) && Math.abs(vel) > 0.05 ? 1.25 : 1) * v.acc * DT_K;
+        const a = (Math.sign(tgt - vel) !== Math.sign(vel) && Math.abs(vel) > 0.05 ? (v.brakeAcc || v.acc * 1.25) : v.acc) * DT_K;
         const nv = vel + clamp(tgt - vel, -a, a);
         u += ((vel + nv) / 2 + along) * DT_K; vel = nv;
         dc += clamp(cmd.dT - dc, -lat * DT_K, lat * DT_K);
@@ -825,7 +820,7 @@ export class Captains {
   }
   collidePlayer() {
     const p = this.S.player; if (!p) return;
-    const pm = (p.type === 'tug' ? 0.55 : 0.7) * p.L * p.B * p.T * 1.025;
+    const pm = p.mass ?? particularsFor(p.type, p.V).mass;
     for (const v of this.list) {
       if (v.mode === 'gone' || Math.abs(v.x - p.x) > 400 || Math.abs(v.z - p.z) > 400) continue;
       const parts = [{ x: v.x, z: v.z, h: v.h, L: v.L * 0.96, B: v.B }];
