@@ -58,7 +58,7 @@ try {
     }
   }
   if(page){
-    await page.locator('meta[name="revision"][content="'+sha+'"]').waitFor({state:'attached'});
+    await page.waitForFunction(expected=>document.querySelector('meta[name="revision"]')?.content===expected,sha);
     await ready();
     log('New picker');
     const label=await page.locator('#go').textContent();

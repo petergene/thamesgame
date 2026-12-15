@@ -6,14 +6,27 @@ Take a steam tug, a coaster or a 500 ft cargo liner up the river. Work the entra
 
 ## Play it
 
-Play online at **https://petergene.github.io/thamesgame/**.
+[Play the live game](https://thamesgame-production.up.railway.app/) or use the [GitHub Pages fallback](https://petergene.github.io/thamesgame/). Each site has its own browser storage.
 
-To run locally: the game is plain HTML and JavaScript modules with no build step. Browsers won't load modules from a `file://` page, so serve the folder over HTTP:
+### Publish
+
+On a clean main branch with the intended changes committed, use Node 24+.
 
 ```sh
-python3 -m http.server 8000
-# then open http://localhost:8000
+node tools/live.mjs push
 ```
+
+This pushes the exact commit to petergene/thamesgame and asks the hosted publisher to fetch public main immediately. The publisher checks for missed pushes every minute. Only index.html, world.json and the JavaScript modules in js/ are released. No local game server is needed.
+
+For browser verification, install playwright-core in your tooling environment and set PLAYWRIGHT_CORE to the absolute path of its index.mjs if outside Node’s module search path. Chrome must be installed. Run `node tools/live.mjs measure` **instead of** push for an instrumented push, or `node tools/live.mjs check` to check the already-published HEAD. Measure opens an isolated Chrome tab on the old release, times the actual push and waits for the new revision, checks the stylesheet and Cast off label, casts off and opens the chart. Both clocks use the same monotonic timer. The second starts when Git exits successfully.
+
+Keep the vessel picker open for automatic updates. CSS and supported plain button labels update in place. Other changes reload the picker or offer a reload during a voyage. To undo a bad release, revert the offending commit on main and publish again. A release that fails to load into the running publisher leaves the previous version active.
+
+### Publisher maintenance
+
+One Railway replica runs publisher/Dockerfile with the publisher directory as build context on port 8080. Redeploy that service only for publisher code changes. It reads a fixed public Git ref without credentials. POST /refresh accepts no deployment inputs and coalesces requests. GET /version reports the active commit. Runtime snapshots are in memory. A restart fetches main again. Keep Pages enabled for independent recovery.
+
+Run `node --test publisher/server.test.mjs` for publisher checks.
 
 ## Controls
 
