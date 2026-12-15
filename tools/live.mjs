@@ -67,6 +67,9 @@ try {
     assert(expectedHTML.includes('<style>'+css+'</style>'));
     assert(expectedHTML.includes('id="go">'+label+'</button>'));
     const go=page.locator('#go');
+    const departure=await page.locator('#startSel option:checked').textContent();
+    assert.equal(await go.getAttribute('aria-label'),'Cast off from '+departure);
+    log('Departure label verified');
     const box=await go.boundingBox();
     await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
     await page.mouse.down();

@@ -190,6 +190,12 @@ async function boot() {
     return { x: p[0] + n[0] * p[2] * 0.12, z: p[1] + n[1] * p[2] * 0.12, h: ang };
   };
   const freeSpot = (s) => { const p = sim.player; for (let k = 0; k < 40; k++) { const x = s.x - Math.cos(s.h) * k * 15, z = s.z - Math.sin(s.h) * k * 15; if (!sim.poseBlocked(x, z, s.h, true)) return { x, z, h: s.h }; } return s; };
+  const describeDeparture = () => {
+    const departure = $('startSel').selectedOptions[0].textContent;
+    $('go').setAttribute('aria-label', 'Cast off from ' + departure);
+  };
+  $('startSel').addEventListener('change', describeDeparture);
+  describeDeparture();
   $('go').onclick = () => {
     audio.start();
     const s = spawnAt($('startSel').value);
