@@ -9,6 +9,7 @@ const git=(...args)=>execFileSync('git',args,{cwd,encoding:'utf8'}).trim();
 const mode=process.argv[2];
 assert(['push','measure','check'].includes(mode),'Choose push, measure or check');
 const sha=git('rev-parse','HEAD');
+const expectedHTML=git('show',sha+':index.html');
 let browser,page,start,pushed;
 const now=()=>Math.round(performance.now());
 const log=event=>console.log(event,{elapsedMs:now()-start,afterPushMs:pushed===undefined?null:now()-pushed});
@@ -38,7 +39,7 @@ try {
     assert.equal(git('remote','get-url','--push','origin'),'https://github.com/petergene/thamesgame.git');
     assert.equal(git('status','--porcelain'),'','Commit intended changes first');
     start=now();
-    const child=spawn('git',['push','origin',sha+':refs/heads/main'],{cwd,stdio:'inherit'});
+    const child=spawn('git',['-c','http.https://github.com/petergene/thamesgame.git.proactiveAuth=basic','push','origin',sha+':refs/heads/main'],{cwd,stdio:'inherit'});
     // Establish TLS during the push, without triggering a publish.
     void fetch(url+'/version',{signal:AbortSignal.timeout(3000)}).then(r=>r.text()).catch(()=>null);
     const [code]=await once(child,'close');
@@ -63,9 +64,20 @@ try {
     log('New picker');
     const label=await page.locator('#go').textContent();
     const css=await page.locator('head > style').first().textContent();
-    assert(git('show',sha+':index.html').includes('<style>'+css+'</style>'));
-    assert(git('show',sha+':index.html').includes('id="go">'+label+'</button>'));
-    await page.locator('#go').click();
+    assert(expectedHTML.includes('<style>'+css+'</style>'));
+    assert(expectedHTML.includes('id="go">'+label+'</button>'));
+    const go=page.locator('#go');
+    const box=await go.boundingBox();
+    await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
+    await page.mouse.down();
+    const pressed=await go.evaluate(el=>({
+      active:el.matches(':active'),color:getComputedStyle(el).backgroundColor,
+      shadow:getComputedStyle(el).boxShadow
+    }));
+    assert(pressed.active);
+    log('Button pressed');
+    console.log(pressed);
+    await page.mouse.up();
     await page.locator('#hud').waitFor({state:'visible'});
     log('Cast off → HUD');
     console.log(label,await page.locator('#vesselName').textContent());
