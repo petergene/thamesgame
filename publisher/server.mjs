@@ -19,6 +19,20 @@ export function allowed(path) {
 function asset(bytes, type, hash) {
   return {bytes, type, hash, compressed:gzipSync(bytes,{level:3})};
 }
+// Only a stylesheet or the text of an existing button can update in place.
+// The rest of the document and the module/data manifest must match exactly.
+export function patchFor(template,id){
+  const styles=[...template.matchAll(/<style>([\s\S]*?)<\/style>/g)];
+  if(styles.length!==1) return null;
+  const buttons=[];
+  const skeleton=template.replace(styles[0][0],()=>'<style></style>')
+    .replace(/<button id="([\w-]+)">([^<&]*)<\/button>/g,(whole,name,label)=>{
+      buttons.push([name,label]);
+      return '<button id="'+name+'"></button>';
+    });
+  const shape=createHash('sha256').update(id).update(skeleton).digest('hex');
+  return {shape,css:styles[0][1],buttons};
+}
 async function sync(){
   const start = performance.now();
   await git('fetch','--quiet','--no-tags','--depth=2',remote,'refs/heads/main');
@@ -27,7 +41,8 @@ async function sync(){
   const entries = (await git('ls-tree','-r',sha)).toString().trim().split('\n');
   const files = new Map();
   for (const entry of entries) {
-    const [mode,kind,hash,path] = entry.split(/\s+/);
+    const [info,path] = entry.split('\t');
+    const [mode,kind,hash] = info.split(' ');
     if (!allowed(path) || kind!=='blob' || !/^100(644|755)$/.test(mode)) continue;
     const old = active?.files.get(path);
     const type = path==='index.html'?'text/html':path==='world.json'?'application/json':'text/javascript';
@@ -40,13 +55,16 @@ async function sync(){
   const id = key.digest('hex');
   const template = files.get('index.html').bytes.toString();
   if(!template.includes('<head>')) throw Error('Missing head');
-  const html = template.replace('<head>', '<head><base href="/assets/'+id+'/"><meta name="revision" content="'+sha+'"><script defer src="/live.js"></script>');
+  const patch=patchFor(template,id);
+  const html = template.replace('<head>', '<head><base href="/assets/'+id+'/"><meta name="revision" data-shape="'+(patch?.shape||'')+'" content="'+sha+'"><script defer src="/live.js"></script>');
   const page = asset(Buffer.from(html),'text/html',sha);
+  releases.delete(id);
   releases.set(id,files);
   if(releases.size>10) releases.delete(releases.keys().next().value);
-  active = {sha,files,page};
+  const event='data: '+JSON.stringify({sha,patch})+'\n\n';
+  active = {sha,files,page,event};
   console.log('active',sha,Math.round(performance.now()-start),'ms');
-  for(const res of clients) res.write('data: '+sha+'\n\n');
+  for(const res of clients) res.write(event);
 }
 
 // Coalesce concurrent pushes. Requests cannot choose a source, ref or file.
@@ -80,7 +98,7 @@ function serve(req,res){
     res.writeHead(200,{'Content-Type':'text/event-stream','X-Accel-Buffering':'no'});
     clients.add(res);
     res.on('close',()=>clients.delete(res));
-    return res.write('data: '+active.sha+'\n\n');
+    return res.write(active.event);
   }
   const match=path.match(/^\/assets\/([a-f0-9]{64})\/(.+)$/);
   const file = path==='/' || path==='/index.html' ? active.page : path==='/live.js' ? live :

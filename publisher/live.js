@@ -1,8 +1,29 @@
 // Only reload on the vessel picker. Preserve an active voyage.
-const revision = document.querySelector('meta[name="revision"]').content;
+const revision = document.querySelector('meta[name="revision"]');
 const stream = new EventSource('/events');
 stream.onmessage = ({data}) => {
-  if (data === revision) return;
+  // Older publishers send a bare revision during a rolling upgrade.
+  const {sha,patch} = data.startsWith('{') ? JSON.parse(data) : {sha:data};
+  if (sha === revision.content) {
+    for (const [id,text] of patch?.buttons || []) {
+      const button = document.getElementById(id);
+      if (button) button.dataset.sourceLabel = text;
+    }
+    return;
+  }
+  if (patch && patch.shape === revision.dataset.shape) {
+    const style = document.querySelector('head > style');
+    if (style && patch.buttons.every(([id])=>document.getElementById(id))) {
+      if (style.textContent !== patch.css) style.textContent = patch.css;
+      for (const [id,text] of patch.buttons) {
+        const button = document.getElementById(id);
+        if (button.dataset.sourceLabel !== text) button.textContent = text;
+        button.dataset.sourceLabel = text;
+      }
+      revision.content = sha;
+      return;
+    }
+  }
   stream.close();
   if (document.getElementById('intro')?.getClientRects().length &&
       !document.querySelector('.overlay:not(#intro)[style*="flex"]')) {

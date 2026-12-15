@@ -39,6 +39,8 @@ try {
     assert.equal(git('status','--porcelain'),'','Commit intended changes first');
     start=now();
     const child=spawn('git',['push','origin',sha+':refs/heads/main'],{cwd,stdio:'inherit'});
+    // Establish TLS during the push, without triggering a publish.
+    void fetch(url+'/version',{signal:AbortSignal.timeout(3000)}).then(r=>r.text()).catch(()=>null);
     const [code]=await once(child,'close');
     pushed=now();
     assert.equal(code,0);
@@ -60,6 +62,8 @@ try {
     await ready();
     log('New picker');
     const label=await page.locator('#go').textContent();
+    const css=await page.locator('head > style').first().textContent();
+    assert(git('show',sha+':index.html').includes('<style>'+css+'</style>'));
     assert(git('show',sha+':index.html').includes('id="go">'+label+'</button>'));
     await page.locator('#go').click();
     await page.locator('#hud').waitFor({state:'visible'});
